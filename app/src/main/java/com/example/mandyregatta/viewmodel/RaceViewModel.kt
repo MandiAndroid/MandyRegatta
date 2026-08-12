@@ -123,8 +123,7 @@ class RaceViewModel : ViewModel() {
             asin(sin(latRad) * cos(d) + cos(latRad) * sin(d) * cos(bearingRad))
         )
         val newLon = pin.longitude + Math.toDegrees(
-            atan2(sin(bearingRad) * sin(d) * cos(latRad), cos(d) - sin(latRad) * sin(Math.toRadians(newLat)))
-        )
+            atan2(sin(bearingRad) * sin(d) * cos(latRad), cos(d) - sin(latRad) * sin(Math.toRadians(newLat))))
         _mark.value = GeoPoint(newLat, newLon)
     }
 

@@ -4,9 +4,8 @@ import android.Manifest
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -16,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -34,7 +34,7 @@ import com.example.mandyregatta.viewmodel.BoatViewModelFactory
 import com.example.mandyregatta.viewmodel.RaceViewModel
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RaceScreen(
     boatId: String = "",
@@ -144,10 +144,10 @@ fun RaceScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("MandyRegatta", fontSize = 16.sp) },
+                title = { Text("MandyRegatta", fontSize = 13.sp) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
+                    IconButton(onClick = onBack, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro", modifier = Modifier.size(18.dp))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -162,10 +162,10 @@ fun RaceScreen(
                 .fillMaxSize()
                 .background(Color.Black)
                 .padding(padding)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(horizontal = 4.dp, vertical = 1.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // === RIGA 1: HEADER ===
+            // === RIGA 1: HEADER (TWS/TWD - FL TWD) ===
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -174,20 +174,18 @@ fun RaceScreen(
                 Column {
                     Text(
                         "TWS ${nmeaData.tws?.let { String.format(Locale.getDefault(), "%.1f kn", it) } ?: "--"}",
-                        color = Color.White, fontSize = 14.sp
+                        color = Color.White, fontSize = 11.sp, lineHeight = 12.sp
                     )
                     Text(
                         "TWD ${nmeaData.twd?.let { String.format(Locale.getDefault(), "%.0f°", it) } ?: "--"}",
-                        color = Color.Gray, fontSize = 10.sp
+                        color = Color.Gray, fontSize = 9.sp, lineHeight = 10.sp
                     )
                 }
-                Text("▼", color = Color.White, fontSize = 18.sp)
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        "FL TWD ${flTwd?.let { String.format(Locale.getDefault(), "%.0f°", it) } ?: "--"}",
-                        color = Color.White, fontSize = 14.sp
-                    )
-                }
+                Text("▼", color = Color.White, fontSize = 14.sp)
+                Text(
+                    "FL TWD ${flTwd?.let { String.format(Locale.getDefault(), "%.0f°", it) } ?: "--"}",
+                    color = Color.White, fontSize = 11.sp
+                )
             }
 
             // === RIGA 2: BANDIERINE ===
@@ -196,49 +194,42 @@ fun RaceScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    "${distToPin?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "--"}m",
+                    color = Color.White, fontSize = 12.sp, modifier = Modifier.width(50.dp), textAlign = TextAlign.End
+                )
+
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = if (pin == null) Color(0xFFFFEB3B) else Color(0xFFB71C1C)
                     ),
-                    modifier = Modifier.size(width = 90.dp, height = 60.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .combinedClickable(
-                                onClick = {
+                    modifier = Modifier
+                        .size(width = 60.dp, height = 40.dp)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = {
                                     if (pin == null) {
                                         gpsLocation?.let {
                                             raceViewModel.updatePin(GeoPoint(it.latitude, it.longitude))
                                         }
                                     }
                                 },
-                                onLongClick = {
-                                    if (pin != null) {
-                                        showRepositionPin = true
-                                    }
+                                onLongPress = {
+                                    if (pin != null) showRepositionPin = true
                                 }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("🚩", fontSize = 20.sp)
-                            Text(
-                                "P\n${distToPin?.let { String.format(Locale.getDefault(), "%.0fm", it) } ?: "--"}",
-                                color = if (pin == null) Color.Black else Color.White,
-                                fontSize = 10.sp,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 12.sp
                             )
                         }
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("🚩 P", color = if (pin == null) Color.Black else Color.White, fontSize = 10.sp)
                     }
                 }
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(2.dp)
-                        .padding(horizontal = 6.dp)
+                        .height(1.dp)
+                        .padding(horizontal = 4.dp)
                         .background(Color.White)
                 )
 
@@ -246,140 +237,106 @@ fun RaceScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = if (boatEnd == null) Color(0xFFFFEB3B) else Color(0xFF1B5E20)
                     ),
-                    modifier = Modifier.size(width = 90.dp, height = 60.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .combinedClickable(
-                                onClick = {
+                    modifier = Modifier
+                        .size(width = 60.dp, height = 40.dp)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = {
                                     if (boatEnd == null) {
                                         gpsLocation?.let {
                                             raceViewModel.updateBoatEnd(GeoPoint(it.latitude, it.longitude))
                                         }
                                     }
                                 },
-                                onLongClick = {
-                                    if (boatEnd != null) {
-                                        showRepositionS = true
-                                    }
+                                onLongPress = {
+                                    if (boatEnd != null) showRepositionS = true
                                 }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("🟢", fontSize = 20.sp)
-                            Text(
-                                "S\n${distToBoatEnd?.let { String.format(Locale.getDefault(), "%.0fm", it) } ?: "--"}",
-                                color = if (boatEnd == null) Color.Black else Color.White,
-                                fontSize = 10.sp,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 12.sp
                             )
                         }
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("🟢 S", color = if (boatEnd == null) Color.Black else Color.White, fontSize = 10.sp)
                     }
                 }
+
+                Text(
+                    "${distToBoatEnd?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "--"}m",
+                    color = Color.White, fontSize = 12.sp, modifier = Modifier.width(50.dp), textAlign = TextAlign.Start
+                )
             }
 
-            // === RIGA 3: TEMPI VMG / TTB ===
+            // === RIGA 3: TEMPI (5 box) ===
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A)),
                 onClick = { raceViewModel.toggleTTB() }
             ) {
-                Column(modifier = Modifier.padding(6.dp)) {
-                    Text(
-                        if (showTTB) "TTB (Time To Burn)" else "Time to reach",
-                        color = Color.Gray, fontSize = 10.sp
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        if (showTTB) {
-                            val gp = gainPin
-                            val ge = gainBoatEnd
-                            val ttbPin = timeToBurn?.let { tb ->
-                                val extra = gp?.let { g -> ((g / 1852.0) / 6.0 * 3600).toInt() } ?: 0
-                                formatMinSec((tb * 60).toInt() + extra)
-                            } ?: "--:--"
-                            val ttbLineL = timeToBurn?.let { tb -> formatMinSec((tb * 60).toInt()) } ?: "--:--"
-                            val ttbLineR = timeToBurn?.let { tb -> formatMinSec((tb * 60).toInt() + 10) } ?: "--:--"
-                            val ttbEnd = timeToBurn?.let { tb ->
-                                val extra = ge?.let { g -> ((g / 1852.0) / 6.0 * 3600).toInt() } ?: 0
-                                formatMinSec((tb * 60).toInt() + extra)
-                            } ?: "--:--"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp, horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (showTTB) {
+                        val gp = gainPin
+                        val ge = gainBoatEnd
+                        val ttbPin = timeToBurn?.let { tb ->
+                            val extra = gp?.let { g -> ((g / 1852.0) / 6.0 * 3600).toInt() } ?: 0
+                            formatMinSec((tb * 60).toInt() + extra)
+                        } ?: "--:--"
+                        val ttbLine = timeToBurn?.let { tb -> formatMinSec((tb * 60).toInt()) } ?: "--:--"
+                        val ttbEnd = timeToBurn?.let { tb ->
+                            val extra = ge?.let { g -> ((g / 1852.0) / 6.0 * 3600).toInt() } ?: 0
+                            formatMinSec((tb * 60).toInt() + extra)
+                        } ?: "--:--"
 
-                            TimeBox(ttbPin, Color(0xFFFFA726))
-                            TimeBox(ttbLineL, Color(0xFFFFA726))
-                            TimeBox("TTB", Color.White, small = true)
-                            TimeBox(ttbLineR, Color(0xFFFFA726))
-                            TimeBox(ttbEnd, Color(0xFFFFA726))
-                        } else {
-                            TimeBox(timeToPin ?: "--:--", Color(0xFFFFA726))
-                            TimeBox(timeToLineVmg ?: "--:--", Color(0xFFFFA726))
-                            TimeBox("Time", Color.White, small = true)
-                            TimeBox(timeToLineVmg ?: "--:--", Color(0xFFFFA726))
-                            TimeBox(timeToBoatEnd ?: "--:--", Color(0xFFFFA726))
-                        }
+                        TimeBoxSmall(ttbPin, Color(0xFFFFA726))
+                        TimeBoxSmall(ttbLine, Color(0xFFFFA726))
+                        TimeBoxSmall("TTB", Color.White, isButton = true)
+                        TimeBoxSmall(ttbLine, Color(0xFFFFA726))
+                        TimeBoxSmall(ttbEnd, Color(0xFFFFA726))
+                    } else {
+                        TimeBoxSmall(timeToPin ?: "--:--", Color(0xFFFFA726))
+                        TimeBoxSmall(timeToLineVmg ?: "--:--", Color(0xFFFFA726))
+                        TimeBoxSmall("Time", Color.White, isButton = true)
+                        TimeBoxSmall(timeToLineVmg ?: "--:--", Color(0xFFFFA726))
+                        TimeBoxSmall(timeToBoatEnd ?: "--:--", Color(0xFFFFA726))
                     }
                 }
             }
 
-            // === RIGA 4: COUNTDOWN + DISTANCE TO LINE ===
+            // === RIGA 4: COUNTDOWN + DISTANCE + GAIN ===
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                // Countdown con bottoni
                 Card(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1.2f),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            if (!isRunning && countdown == selectedPreset) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        // Bottoni a sinistra
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            if (!isRunning) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                                     listOf(60, 180, 300).forEach { sec ->
-                                        Button(
-                                            onClick = { selectedPreset = sec; raceViewModel.resetCountdown(sec) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),
-                                            modifier = Modifier.height(28.dp)
-                                        ) {
-                                            Text("${sec / 60}m", color = Color.White, fontSize = 9.sp)
-                                        }
+                                        TinyButton("${sec / 60}m") { selectedPreset = sec; raceViewModel.resetCountdown(sec) }
                                     }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Button(
-                                    onClick = { raceViewModel.startCountdown(selectedPreset) },
-                                    enabled = !isRunning,
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
-                                    modifier = Modifier.height(28.dp)
-                                ) { Text("▶", color = Color.White, fontSize = 10.sp) }
-                                Button(
-                                    onClick = { raceViewModel.stopCountdown() },
-                                    enabled = isRunning,
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF44336)),
-                                    modifier = Modifier.height(28.dp)
-                                ) { Text("⏹", color = Color.White, fontSize = 10.sp) }
-                                Button(
-                                    onClick = { raceViewModel.resetCountdown(selectedPreset) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),
-                                    modifier = Modifier.height(28.dp)
-                                ) { Text("↺", color = Color.White, fontSize = 10.sp) }
-                                Button(
-                                    onClick = { raceViewModel.syncCountdown() },
-                                    enabled = isRunning,
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2196F3)),
-                                    modifier = Modifier.height(28.dp)
-                                ) { Text("SYNC", color = Color.White, fontSize = 8.sp) }
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                TinyButton("▶", enabled = !isRunning) { raceViewModel.startCountdown(selectedPreset) }
+                                TinyButton("⏹", enabled = isRunning) { raceViewModel.stopCountdown() }
+                                TinyButton("↺") { raceViewModel.resetCountdown(selectedPreset) }
+                                TinyButton("S", enabled = isRunning) { raceViewModel.syncCountdown() }
                             }
                         }
 
@@ -389,27 +346,49 @@ fun RaceScreen(
                             text = String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds),
                             fontSize = 36.sp,
                             color = if (countdown <= 60 && countdown > 0 && seconds % 2 == 0) Color.Red else Color(0xFF4CAF50),
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
+                // Distance to Line
                 Card(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1.2f),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
                 ) {
                     Column(
-                        modifier = Modifier.padding(6.dp),
+                        modifier = Modifier.padding(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("DISTANCE TO LINE", color = Color.Gray, fontSize = 9.sp)
+                        Text("DISTANCE TO LINE", color = Color.Gray, fontSize = 8.sp)
                         Text(
                             distanceToLine?.let {
-                                if (it < 0) "OUT" else String.format(Locale.getDefault(), "%.1f m", it)
+                                if (it < 0) "OUT" else String.format(Locale.getDefault(), "%.1f", it)
                             } ?: "--",
-                            fontSize = 26.sp,
+                            fontSize = 28.sp,
                             color = if ((distanceToLine ?: 0.0) < 0) Color.Red else Color.White
                         )
+                    }
+                }
+
+                // Gain
+                Card(
+                    modifier = Modifier.weight(0.8f),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        val gPin = gainPin
+                        val gEnd = gainBoatEnd
+                        val gainText = when {
+                            gPin != null && gEnd != null && gPin > gEnd -> "Gain P\n${String.format(Locale.getDefault(), "%.1f m", gPin)}"
+                            gEnd != null -> "Gain S\n${String.format(Locale.getDefault(), "%.1f m", gEnd)}"
+                            else -> "Gain\n--"
+                        }
+                        Text(gainText, fontSize = 10.sp, color = Color.White, textAlign = TextAlign.Center, lineHeight = 12.sp)
                     }
                 }
             }
@@ -417,159 +396,93 @@ fun RaceScreen(
             // === RIGA 5: GAIN + LAYLINE + TWA + SAFETY ===
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Card(
+                InfoBoxSmall(
+                    label = "GAIN",
+                    value = gainPin?.let { String.format(Locale.getDefault(), "%.1f m", it) } ?: "--",
+                    modifier = Modifier.weight(1f)
+                )
+                InfoBoxSmall(
+                    label = "LAYLINE",
+                    value = if (isOnLayline) "ON" else laylineDist?.let { String.format(Locale.getDefault(), "%.0f m", it) } ?: "--",
+                    modifier = Modifier.weight(1f)
+                )
+                InfoBoxSmall(
+                    label = "TWA OPT",
+                    value = recommendedTwa?.let { String.format(Locale.getDefault(), "%.0f°", it) } ?: "--",
+                    modifier = Modifier.weight(1f)
+                )
+                InfoBoxSmall(
+                    label = "SAFETY",
+                    value = "${safetyOffset}s",
                     modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("GAIN", color = Color.Gray, fontSize = 9.sp)
-                        val gPin = gainPin
-                        val gEnd = gainBoatEnd
-                        val gainText = when {
-                            gPin != null && gEnd != null && gPin > gEnd ->
-                                "P\n${String.format(Locale.getDefault(), "%.1f m", gPin)}"
-                            gEnd != null ->
-                                "S\n${String.format(Locale.getDefault(), "%.1f m", gEnd)}"
-                            else -> "--"
-                        }
-                        Text(gainText, fontSize = 14.sp, color = Color.White, textAlign = TextAlign.Center)
-                    }
-                }
-
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isOnLayline) Color(0xFF4CAF50) else Color(0xFF1A1A1A)
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("LAYLINE", color = Color.Gray, fontSize = 9.sp)
-                        Text(
-                            if (isOnLayline) "ON LINE" else laylineDist?.let { String.format(Locale.getDefault(), "%.0f m", it) } ?: "--",
-                            fontSize = 14.sp,
-                            color = Color.White,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("TWA OPT", color = Color.Gray, fontSize = 9.sp)
-                        Text(
-                            recommendedTwa?.let { String.format(Locale.getDefault(), "%.0f°", it) } ?: "--",
-                            fontSize = 14.sp,
-                            color = Color.White
-                        )
-                    }
-                }
-
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A)),
                     onClick = { showSafetyDialog = true }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("SAFETY", color = Color.Gray, fontSize = 9.sp)
-                        Text("${safetyOffset}s", fontSize = 14.sp, color = Color(0xFFFFA726))
-                    }
-                }
+                )
             }
 
-            // === RIGA 6: BEARING E DISTANZA BOA ===
+            // === RIGA 6: BOA BEARING + DISTANCE ===
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
+                SimField(
                     value = markBearing,
                     onValueChange = { markBearing = it },
-                    label = { Text("Boa °", fontSize = 8.sp) },
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = LocalTextStyle.current.copy(fontSize = 11.sp)
+                    label = "Boa °",
+                    modifier = Modifier.weight(1f)
                 )
-                OutlinedTextField(
+                SimField(
                     value = markDistance,
                     onValueChange = { markDistance = it },
-                    label = { Text("Boa NM", fontSize = 8.sp) },
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = LocalTextStyle.current.copy(fontSize = 11.sp)
+                    label = "Boa NM",
+                    modifier = Modifier.weight(1f)
                 )
                 Button(
                     onClick = {
                         val b = markBearing.replace(',', '.').toDoubleOrNull()
                         val d = markDistance.replace(',', '.').toDoubleOrNull()
-                        if (b != null && d != null) {
-                            raceViewModel.setMarkByBearing(b, d)
-                        }
+                        if (b != null && d != null) raceViewModel.setMarkByBearing(b, d)
                     },
-                    modifier = Modifier.height(32.dp),
+                    modifier = Modifier.height(28.dp),
                     enabled = markBearing.isNotBlank() && markDistance.isNotBlank()
-                ) {
-                    Text("Imposta", fontSize = 9.sp)
-                }
+                ) { Text("Set", fontSize = 8.sp) }
             }
 
-            // === RIGA 7: NMEA / GPS STATUS ===
-            HorizontalDivider(color = Color.DarkGray)
+            // === RIGA 7: STATUS ===
+            HorizontalDivider(color = Color.DarkGray, modifier = Modifier.height(1.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (gpsLocation != null) {
-                    Text(
-                        "GPS: ${String.format(Locale.getDefault(), "%.6f", gpsLocation?.latitude)}, ${String.format(Locale.getDefault(), "%.6f", gpsLocation?.longitude)}",
-                        color = Color(0xFF4CAF50), fontSize = 10.sp
-                    )
-                } else {
-                    Text("GPS: --", color = Color.Red, fontSize = 10.sp)
-                }
-                if (isConnected) {
-                    Text("NMEA: ${nmeaManager.connectionType.value}", color = Color(0xFF4CAF50), fontSize = 10.sp)
-                } else {
-                    Text("NMEA: OFF", color = Color.Gray, fontSize = 10.sp)
-                }
+                Text(
+                    if (gpsLocation != null) "GPS OK" else "GPS --",
+                    color = if (gpsLocation != null) Color(0xFF4CAF50) else Color.Red, fontSize = 9.sp
+                )
+                Text(
+                    if (isConnected) "NMEA ${nmeaManager.connectionType.value}" else "NMEA OFF",
+                    color = if (isConnected) Color(0xFF4CAF50) else Color.Gray, fontSize = 9.sp
+                )
                 Button(
                     onClick = { showSim = !showSim },
                     colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),
-                    modifier = Modifier.height(24.dp)
-                ) {
-                    Text(if (showSim) "Chiudi" else "Sim", fontSize = 9.sp)
-                }
+                    modifier = Modifier.height(20.dp)
+                ) { Text(if (showSim) "Sim▲" else "Sim▼", fontSize = 8.sp) }
             }
 
             if (showSim) {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))) {
-                    Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            OutlinedTextField(value = simTws, onValueChange = { simTws = it }, label = { Text("TWS", fontSize = 8.sp) }, modifier = Modifier.weight(1f).height(40.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), textStyle = LocalTextStyle.current.copy(fontSize = 10.sp))
-                            OutlinedTextField(value = simTwa, onValueChange = { simTwa = it }, label = { Text("TWA", fontSize = 8.sp) }, modifier = Modifier.weight(1f).height(40.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), textStyle = LocalTextStyle.current.copy(fontSize = 10.sp))
-                            OutlinedTextField(value = simSpeed, onValueChange = { simSpeed = it }, label = { Text("SOG", fontSize = 8.sp) }, modifier = Modifier.weight(1f).height(40.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), textStyle = LocalTextStyle.current.copy(fontSize = 10.sp))
+                    Column(modifier = Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            SimField(simTws, { simTws = it }, "TWS", modifier = Modifier.weight(1f))
+                            SimField(simTwa, { simTwa = it }, "TWA", modifier = Modifier.weight(1f))
+                            SimField(simSpeed, { simSpeed = it }, "SOG", modifier = Modifier.weight(1f))
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            OutlinedTextField(value = simLat, onValueChange = { simLat = it }, label = { Text("Lat", fontSize = 8.sp) }, modifier = Modifier.weight(1f).height(40.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), textStyle = LocalTextStyle.current.copy(fontSize = 10.sp))
-                            OutlinedTextField(value = simLon, onValueChange = { simLon = it }, label = { Text("Lon", fontSize = 8.sp) }, modifier = Modifier.weight(1f).height(40.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), textStyle = LocalTextStyle.current.copy(fontSize = 10.sp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            SimField(simLat, { simLat = it }, "Lat", modifier = Modifier.weight(1f))
+                            SimField(simLon, { simLon = it }, "Lon", modifier = Modifier.weight(1f))
                         }
                         Button(onClick = {
                             nmeaManager.setSimulatedData(NmeaData(
@@ -579,8 +492,8 @@ fun RaceScreen(
                                 latitude = simLat.toDoubleOrNull(),
                                 longitude = simLon.toDoubleOrNull()
                             ))
-                        }, modifier = Modifier.fillMaxWidth().height(30.dp)) {
-                            Text("Invia sim", fontSize = 10.sp)
+                        }, modifier = Modifier.fillMaxWidth().height(26.dp)) {
+                            Text("Invia", fontSize = 9.sp)
                         }
                     }
                 }
@@ -590,21 +503,20 @@ fun RaceScreen(
         }
     }
 
+    // Dialogs
     if (showRepositionPin) {
         AlertDialog(
             onDismissRequest = { showRepositionPin = false },
-            title = { Text("Riposiziona Pin (P)") },
-            text = { Text("Vuoi aggiornare la posizione del Pin con la posizione GPS attuale?") },
+            title = { Text("Riposiziona Pin", fontSize = 14.sp) },
+            text = { Text("Aggiornare posizione Pin con GPS?", fontSize = 12.sp) },
             confirmButton = {
                 TextButton(onClick = {
-                    gpsLocation?.let {
-                        raceViewModel.updatePin(GeoPoint(it.latitude, it.longitude))
-                    }
+                    gpsLocation?.let { raceViewModel.updatePin(GeoPoint(it.latitude, it.longitude)) }
                     showRepositionPin = false
-                }) { Text("Sì, riposiziona") }
+                }) { Text("Sì") }
             },
             dismissButton = {
-                TextButton(onClick = { showRepositionPin = false }) { Text("Annulla") }
+                TextButton(onClick = { showRepositionPin = false }) { Text("No") }
             }
         )
     }
@@ -612,18 +524,16 @@ fun RaceScreen(
     if (showRepositionS) {
         AlertDialog(
             onDismissRequest = { showRepositionS = false },
-            title = { Text("Riposiziona Starboard (S)") },
-            text = { Text("Vuoi aggiornare la posizione di Starboard con la posizione GPS attuale?") },
+            title = { Text("Riposiziona S", fontSize = 14.sp) },
+            text = { Text("Aggiornare posizione S con GPS?", fontSize = 12.sp) },
             confirmButton = {
                 TextButton(onClick = {
-                    gpsLocation?.let {
-                        raceViewModel.updateBoatEnd(GeoPoint(it.latitude, it.longitude))
-                    }
+                    gpsLocation?.let { raceViewModel.updateBoatEnd(GeoPoint(it.latitude, it.longitude)) }
                     showRepositionS = false
-                }) { Text("Sì, riposiziona") }
+                }) { Text("Sì") }
             },
             dismissButton = {
-                TextButton(onClick = { showRepositionS = false }) { Text("Annulla") }
+                TextButton(onClick = { showRepositionS = false }) { Text("No") }
             }
         )
     }
@@ -631,15 +541,17 @@ fun RaceScreen(
     if (showSafetyDialog) {
         AlertDialog(
             onDismissRequest = { showSafetyDialog = false },
-            title = { Text("Tempo di sicurezza") },
+            title = { Text("Tempo di sicurezza", fontSize = 14.sp) },
             text = {
                 Column {
-                    Text("Secondi di margine per evitare OCS:")
+                    Text("Secondi margine OCS:", fontSize = 12.sp)
                     OutlinedTextField(
                         value = tempSafety,
                         onValueChange = { tempSafety = it },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true
+                        singleLine = true,
+                        modifier = Modifier.height(48.dp),
+                        textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
                     )
                 }
             },
@@ -647,7 +559,7 @@ fun RaceScreen(
                 TextButton(onClick = {
                     raceViewModel.setSafetyOffset(tempSafety.toIntOrNull() ?: 0)
                     showSafetyDialog = false
-                }) { Text("Imposta") }
+                }) { Text("OK") }
             },
             dismissButton = {
                 TextButton(onClick = { showSafetyDialog = false }) { Text("Annulla") }
@@ -657,13 +569,57 @@ fun RaceScreen(
 }
 
 @Composable
-fun TimeBox(value: String, color: Color, small: Boolean = false) {
+fun TimeBoxSmall(value: String, color: Color, isButton: Boolean = false) {
     Text(
         text = value,
         color = color,
-        fontSize = if (small) 10.sp else 16.sp,
+        fontSize = if (isButton) 10.sp else 13.sp,
         textAlign = TextAlign.Center,
-        modifier = Modifier.width(48.dp)
+        modifier = Modifier.width(52.dp)
+    )
+}
+
+@Composable
+fun TinyButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),
+        modifier = Modifier
+            .height(22.dp)
+            .widthIn(min = 28.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+    ) {
+        Text(text, color = Color.White, fontSize = 8.sp)
+    }
+}
+
+@Composable
+fun InfoBoxSmall(label: String, value: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A)),
+        onClick = onClick ?: {}
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 3.dp, horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(label, color = Color.Gray, fontSize = 8.sp)
+            Text(value, fontSize = 11.sp, color = Color.White, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+fun SimField(value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, fontSize = 7.sp) },
+        modifier = modifier.height(38.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        textStyle = LocalTextStyle.current.copy(fontSize = 9.sp)
     )
 }
 
