@@ -1,0 +1,289 @@
+package com.example.mandyregatta.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.mandyregatta.data.model.Boat
+import com.example.mandyregatta.data.model.GeoPoint
+import com.example.mandyregatta.data.model.PolarPoint
+import com.example.mandyregatta.nmea.NmeaData
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlin.math.*
+
+class RaceViewModel : ViewModel() {
+
+    private val _selectedBoat = MutableStateFlow<Boat?>(null)
+    val selectedBoat: StateFlow<Boat?> = _selectedBoat.asStateFlow()
+
+    private val _pin = MutableStateFlow<GeoPoint?>(null)
+    val pin: StateFlow<GeoPoint?> = _pin.asStateFlow()
+
+    private val _boatEnd = MutableStateFlow<GeoPoint?>(null)
+    val boatEnd: StateFlow<GeoPoint?> = _boatEnd.asStateFlow()
+
+    private val _mark = MutableStateFlow<GeoPoint?>(null)
+    val mark: StateFlow<GeoPoint?> = _mark.asStateFlow()
+
+    private val _countdownSeconds = MutableStateFlow(300)
+    val countdownSeconds: StateFlow<Int> = _countdownSeconds.asStateFlow()
+
+    private val _isCountdownRunning = MutableStateFlow(false)
+    val isCountdownRunning: StateFlow<Boolean> = _isCountdownRunning.asStateFlow()
+
+    private var countdownJob: Job? = null
+
+    private val _distanceToLine = MutableStateFlow<Double?>(null)
+    val distanceToLine: StateFlow<Double?> = _distanceToLine.asStateFlow()
+
+    private val _distToPin = MutableStateFlow<Double?>(null)
+    val distToPin: StateFlow<Double?> = _distToPin.asStateFlow()
+
+    private val _distToBoatEnd = MutableStateFlow<Double?>(null)
+    val distToBoatEnd: StateFlow<Double?> = _distToBoatEnd.asStateFlow()
+
+    private val _timeToBurn = MutableStateFlow<Double?>(null)
+    val timeToBurn: StateFlow<Double?> = _timeToBurn.asStateFlow()
+
+    private val _laylineDistance = MutableStateFlow<Double?>(null)
+    val laylineDistance: StateFlow<Double?> = _laylineDistance.asStateFlow()
+
+    private val _isOnLayline = MutableStateFlow(false)
+    val isOnLayline: StateFlow<Boolean> = _isOnLayline.asStateFlow()
+
+    private val _recommendedTwa = MutableStateFlow<Double?>(null)
+    val recommendedTwa: StateFlow<Double?> = _recommendedTwa.asStateFlow()
+
+    private val _flTwd = MutableStateFlow<Double?>(null)
+    val flTwd: StateFlow<Double?> = _flTwd.asStateFlow()
+
+    private val _timeToPin = MutableStateFlow<String?>(null)
+    val timeToPin: StateFlow<String?> = _timeToPin.asStateFlow()
+
+    private val _timeToBoatEnd = MutableStateFlow<String?>(null)
+    val timeToBoatEnd: StateFlow<String?> = _timeToBoatEnd.asStateFlow()
+
+    private val _timeToLineVmg = MutableStateFlow<String?>(null)
+    val timeToLineVmg: StateFlow<String?> = _timeToLineVmg.asStateFlow()
+
+    private val _gainPin = MutableStateFlow<Double?>(null)
+    val gainPin: StateFlow<Double?> = _gainPin.asStateFlow()
+
+    private val _gainBoatEnd = MutableStateFlow<Double?>(null)
+    val gainBoatEnd: StateFlow<Double?> = _gainBoatEnd.asStateFlow()
+
+    private val _showTTB = MutableStateFlow(false)
+    val showTTB: StateFlow<Boolean> = _showTTB.asStateFlow()
+
+    private val _safetyOffset = MutableStateFlow(0)
+    val safetyOffset: StateFlow<Int> = _safetyOffset.asStateFlow()
+
+    fun selectBoat(boat: Boat) {
+        _selectedBoat.value = boat
+    }
+
+    fun setStartLine(pin: GeoPoint, boatEnd: GeoPoint) {
+        _pin.value = pin
+        _boatEnd.value = boatEnd
+        val brg = bearing(pin.latitude, pin.longitude, boatEnd.latitude, boatEnd.longitude)
+        var fl = brg + 90.0
+        if (fl >= 360) fl -= 360
+        _flTwd.value = fl
+    }
+
+    fun updatePin(position: GeoPoint) {
+        _pin.value = position
+        _boatEnd.value?.let { end ->
+            val brg = bearing(position.latitude, position.longitude, end.latitude, end.longitude)
+            var fl = brg + 90.0
+            if (fl >= 360) fl -= 360
+            _flTwd.value = fl
+        }
+    }
+
+    fun updateBoatEnd(position: GeoPoint) {
+        _boatEnd.value = position
+        _pin.value?.let { p ->
+            val brg = bearing(p.latitude, p.longitude, position.latitude, position.longitude)
+            var fl = brg + 90.0
+            if (fl >= 360) fl -= 360
+            _flTwd.value = fl
+        }
+    }
+
+    fun setMarkByBearing(bearing: Double, distanceNm: Double) {
+        val pin = _pin.value ?: return
+        val latRad = Math.toRadians(pin.latitude)
+        val bearingRad = Math.toRadians(bearing)
+        val d = distanceNm * 1852.0 / 6371000.0
+        val newLat = Math.toDegrees(
+            asin(sin(latRad) * cos(d) + cos(latRad) * sin(d) * cos(bearingRad))
+        )
+        val newLon = pin.longitude + Math.toDegrees(
+            atan2(sin(bearingRad) * sin(d) * cos(latRad), cos(d) - sin(latRad) * sin(Math.toRadians(newLat)))
+        )
+        _mark.value = GeoPoint(newLat, newLon)
+    }
+
+    fun setMarkByPosition(position: GeoPoint) {
+        _mark.value = position
+    }
+
+    fun startCountdown(seconds: Int) {
+        countdownJob?.cancel()
+        _countdownSeconds.value = seconds
+        _isCountdownRunning.value = true
+        countdownJob = viewModelScope.launch {
+            while (_countdownSeconds.value > 0) {
+                delay(1000)
+                _countdownSeconds.value -= 1
+            }
+            _isCountdownRunning.value = false
+        }
+    }
+
+    fun stopCountdown() {
+        countdownJob?.cancel()
+        _isCountdownRunning.value = false
+    }
+
+    fun resetCountdown(seconds: Int) {
+        stopCountdown()
+        _countdownSeconds.value = seconds
+    }
+
+    fun toggleTTB() {
+        _showTTB.value = !_showTTB.value
+    }
+
+    fun setSafetyOffset(seconds: Int) {
+        _safetyOffset.value = seconds
+    }
+
+    fun updateCalculations(nmea: NmeaData) {
+        val pin = _pin.value
+        val boatEnd = _boatEnd.value
+        val mark = _mark.value
+        val boat = _selectedBoat.value
+
+        if (pin != null && boatEnd != null && nmea.latitude != null && nmea.longitude != null) {
+            val distLine = distancePointToLine(
+                nmea.latitude, nmea.longitude,
+                pin.latitude, pin.longitude,
+                boatEnd.latitude, boatEnd.longitude
+            )
+            _distanceToLine.value = distLine
+
+            val dPin = haversine(nmea.latitude, nmea.longitude, pin.latitude, pin.longitude)
+            val dEnd = haversine(nmea.latitude, nmea.longitude, boatEnd.latitude, boatEnd.longitude)
+            _distToPin.value = dPin
+            _distToBoatEnd.value = dEnd
+
+            val proj = projectOnLine(nmea.latitude, nmea.longitude, pin, boatEnd)
+            val lineLen = haversine(pin.latitude, pin.longitude, boatEnd.latitude, boatEnd.longitude)
+            _gainPin.value = if (proj in 0.0..lineLen) proj else null
+            _gainBoatEnd.value = if (proj in 0.0..lineLen) lineLen - proj else null
+
+            if (boat != null && nmea.tws != null) {
+                val polarSpeed = getPolarSpeed(boat, nmea.tws, 45.0)
+                val vmg = polarSpeed * cos(Math.toRadians(45.0))
+
+                _timeToPin.value = formatTime(dPin, vmg)
+                _timeToBoatEnd.value = formatTime(dEnd, vmg)
+
+                if (distLine != null && distLine > 0) {
+                    _timeToLineVmg.value = formatTime(distLine, vmg)
+                } else {
+                    _timeToLineVmg.value = "OUT"
+                }
+
+                val timeToLineMin = (distLine ?: 0.0) / 1852.0 / vmg * 60.0
+                val remainingSec = _countdownSeconds.value - _safetyOffset.value
+                _timeToBurn.value = (remainingSec / 60.0) - timeToLineMin
+            }
+        }
+
+        if (mark != null && nmea.latitude != null && nmea.longitude != null && boat != null && nmea.tws != null) {
+            val bearingToMark = bearing(nmea.latitude, nmea.longitude, mark.latitude, mark.longitude)
+            val optimalTwa = findOptimalTwa(boat, nmea.tws)
+            _recommendedTwa.value = optimalTwa
+
+            val twaRad = Math.toRadians(nmea.twa ?: 0.0)
+            val bearingRad = Math.toRadians(bearingToMark)
+            val diff = Math.toDegrees(abs(atan2(sin(bearingRad - twaRad), cos(bearingRad - twaRad))))
+            _isOnLayline.value = diff < 5.0
+
+            val distToMark = haversine(nmea.latitude, nmea.longitude, mark.latitude, mark.longitude)
+            _laylineDistance.value = distToMark
+        }
+    }
+
+    private fun formatTime(distanceMeters: Double, vmgKnots: Double): String {
+        if (vmgKnots <= 0.1) return "-:-"
+        val hours = (distanceMeters / 1852.0) / vmgKnots
+        if (hours.isInfinite() || hours.isNaN()) return "-:-"
+        val totalMinutes = hours * 60.0
+        val min = totalMinutes.toInt()
+        val sec = ((totalMinutes - min) * 60.0).toInt()
+        return String.format("%d:%02d", min, sec)
+    }
+
+    private fun getPolarSpeed(boat: Boat, tws: Double, twa: Double): Double {
+        val points = boat.polarData
+        if (points.isEmpty()) return 5.0
+        val closest = points.minByOrNull {
+            val dTws = it.tws - tws
+            val dTwa = it.twa - twa
+            dTws * dTws + dTwa * dTwa
+        }
+        return closest?.speed ?: 5.0
+    }
+
+    private fun findOptimalTwa(boat: Boat, tws: Double): Double {
+        val points = boat.polarData.filter { abs(it.tws - tws) < 2.0 }
+        return if (points.isNotEmpty()) {
+            points.maxByOrNull { it.speed }?.twa ?: 45.0
+        } else 45.0
+    }
+
+    private fun haversine(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val R = 6371000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = sin(dLat / 2).pow(2) + cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
+        return 2 * R * atan2(sqrt(a), sqrt(1 - a))
+    }
+
+    private fun distancePointToLine(px: Double, py: Double, x1: Double, y1: Double, x2: Double, y2: Double): Double? {
+        val dist1 = haversine(y1, x1, py, px)
+        val brgLine = bearing(y1, x1, y2, x2)
+        val brgPoint = bearing(y1, x1, py, px)
+        val angle = Math.toRadians(abs(brgLine - brgPoint))
+        val perp = dist1 * sin(angle)
+        val proj = dist1 * cos(angle)
+        val lineLen = haversine(y1, x1, y2, x2)
+        return if (proj in -10.0..(lineLen + 10.0)) perp else null
+    }
+
+    private fun projectOnLine(lat: Double, lon: Double, p: GeoPoint, s: GeoPoint): Double {
+        val brgLine = bearing(p.latitude, p.longitude, s.latitude, s.longitude)
+        val brgPoint = bearing(p.latitude, p.longitude, lat, lon)
+        val dist = haversine(p.latitude, p.longitude, lat, lon)
+        val angle = Math.toRadians(brgPoint - brgLine)
+        return dist * cos(angle)
+    }
+
+    private fun bearing(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val dLon = Math.toRadians(lon2 - lon1)
+        val lat1Rad = Math.toRadians(lat1)
+        val lat2Rad = Math.toRadians(lat2)
+        val y = sin(dLon) * cos(lat2Rad)
+        val x = cos(lat1Rad) * sin(lat2Rad) - sin(lat1Rad) * cos(lat2Rad) * cos(dLon)
+        var brng = Math.toDegrees(atan2(y, x))
+        if (brng < 0) brng += 360.0
+        return brng
+    }
+}
