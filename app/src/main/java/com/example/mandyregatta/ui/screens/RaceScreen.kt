@@ -93,7 +93,6 @@ fun RaceScreen(
     )
     val boats by boatViewModel.boats.collectAsState()
 
-    // Seleziona barca e controlla se ci sono punti salvati
     var showRestoreDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(boatId, boats) {
@@ -101,7 +100,6 @@ fun RaceScreen(
             boats.find { it.id == boatId }?.let { boat ->
                 raceViewModel.selectBoat(boat)
             }
-            // Controlla se ci sono punti salvati
             val (savedPin, savedEnd) = loadStartLine(context, boatId)
             if (savedPin != null || savedEnd != null) {
                 showRestoreDialog = true
@@ -109,7 +107,6 @@ fun RaceScreen(
         }
     }
 
-    // Forza landscape
     val activity = context as? android.app.Activity
     DisposableEffect(Unit) {
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -124,7 +121,6 @@ fun RaceScreen(
         }
     }
 
-    // GPS
     val gpsManager = remember { GpsManager(context) }
     val gpsLocation by gpsManager.location.collectAsState()
 
@@ -148,7 +144,6 @@ fun RaceScreen(
         onDispose { gpsManager.stopUpdates() }
     }
 
-    // NMEA
     val nmeaManager = remember { NmeaManager() }
     val nmeaData by nmeaManager.nmeaData.collectAsState()
     val isConnected by nmeaManager.isConnected.collectAsState()
@@ -161,7 +156,6 @@ fun RaceScreen(
         raceViewModel.updateCalculations(merged)
     }
 
-    // Stati dal ViewModel
     val countdown by raceViewModel.countdownSeconds.collectAsState()
     val isRunning by raceViewModel.isCountdownRunning.collectAsState()
     val distanceToLine by raceViewModel.distanceToLine.collectAsState()
@@ -182,7 +176,6 @@ fun RaceScreen(
     val pin by raceViewModel.pin.collectAsState()
     val boatEnd by raceViewModel.boatEnd.collectAsState()
 
-    // Stati locali
     var selectedPreset by remember { mutableIntStateOf(300) }
     var showSim by remember { mutableStateOf(false) }
     var simTws by remember { mutableStateOf("12") }
@@ -196,7 +189,6 @@ fun RaceScreen(
     var showRepositionPin by remember { mutableStateOf(false) }
     var showRepositionS by remember { mutableStateOf(false) }
 
-    // Dialog BOA
     var showBoaDialog by remember { mutableStateOf(false) }
     var boaBearing by remember { mutableStateOf("") }
     var boaDistance by remember { mutableStateOf("") }
@@ -205,7 +197,7 @@ fun RaceScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("MandyRegatta", fontSize = 13.sp) },
+                title = { Text("MandyRegatta", fontSize = 13.sp, maxLines = 1) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro", modifier = Modifier.size(18.dp))
@@ -257,7 +249,7 @@ fun RaceScreen(
             ) {
                 Text(
                     "${distToPin?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "--"}m",
-                    color = Color.White, fontSize = 12.sp, modifier = Modifier.width(50.dp), textAlign = TextAlign.End, maxLines = 1
+                    color = Color.White, fontSize = 11.sp, modifier = Modifier.width(45.dp), textAlign = TextAlign.End, maxLines = 1
                 )
 
                 Card(
@@ -265,7 +257,7 @@ fun RaceScreen(
                         containerColor = if (pin == null) Color(0xFFFFEB3B) else Color(0xFFB71C1C)
                     ),
                     modifier = Modifier
-                        .size(width = 60.dp, height = 40.dp)
+                        .size(width = 55.dp, height = 36.dp)
                         .pointerInput(Unit) {
                             detectTapGestures(
                                 onTap = {
@@ -301,7 +293,7 @@ fun RaceScreen(
                         containerColor = if (boatEnd == null) Color(0xFFFFEB3B) else Color(0xFF1B5E20)
                     ),
                     modifier = Modifier
-                        .size(width = 60.dp, height = 40.dp)
+                        .size(width = 55.dp, height = 36.dp)
                         .pointerInput(Unit) {
                             detectTapGestures(
                                 onTap = {
@@ -326,7 +318,7 @@ fun RaceScreen(
 
                 Text(
                     "${distToBoatEnd?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "--"}m",
-                    color = Color.White, fontSize = 12.sp, modifier = Modifier.width(50.dp), textAlign = TextAlign.Start, maxLines = 1
+                    color = Color.White, fontSize = 11.sp, modifier = Modifier.width(45.dp), textAlign = TextAlign.Start, maxLines = 1
                 )
             }
 
@@ -339,7 +331,7 @@ fun RaceScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 2.dp, horizontal = 4.dp),
+                        .padding(vertical = 3.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -371,21 +363,23 @@ fun RaceScreen(
                 }
             }
 
-            // === RIGA 4: COUNTDOWN + DISTANCE + GAIN ===
+            // === RIGA 4: COUNTDOWN + DISTANCE + GAIN (stessa altezza) ===
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Countdown
                 Card(
-                    modifier = Modifier.weight(1.2f),
+                    modifier = Modifier.weight(1.1f).fillMaxHeight(),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
                 ) {
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
+                            .fillMaxSize()
+                            .padding(3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -408,7 +402,7 @@ fun RaceScreen(
                         val seconds = countdown % 60
                         Text(
                             text = String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds),
-                            fontSize = 26.sp,
+                            fontSize = 20.sp,
                             color = if (countdown <= 60 && countdown > 0 && seconds % 2 == 0) Color.Red else Color(0xFF4CAF50),
                             textAlign = TextAlign.Center,
                             maxLines = 1,
@@ -419,44 +413,43 @@ fun RaceScreen(
 
                 // Distance to Line
                 Card(
-                    modifier = Modifier.weight(1.2f),
+                    modifier = Modifier.weight(0.9f).fillMaxHeight(),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
                 ) {
                     Column(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Text("DISTANCE TO LINE", color = Color.Gray, fontSize = 8.sp, maxLines = 1)
+                        Text("DIST TO LINE", color = Color.Gray, fontSize = 7.sp, maxLines = 1)
                         Text(
                             distanceToLine?.let {
-                                if (it < 0) "OUT" else String.format(Locale.getDefault(), "%.1f", it)
+                                String.format(Locale.getDefault(), "%.1f m", it)
                             } ?: "--",
-                            fontSize = 28.sp,
+                            fontSize = 18.sp,
                             color = if ((distanceToLine ?: 0.0) < 0) Color.Red else Color.White,
                             maxLines = 1
                         )
                     }
                 }
 
-                // Gain (su una riga)
+                // Gain
                 Card(
-                    modifier = Modifier.weight(0.8f),
+                    modifier = Modifier.weight(0.6f).fillMaxHeight(),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
                 ) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(4.dp),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         val gPin = gainPin
                         val gEnd = gainBoatEnd
                         val gainText = when {
-                            gPin != null && gEnd != null && gPin > gEnd -> "Gain P ${String.format(Locale.getDefault(), "%.1f m", gPin)}"
-                            gEnd != null -> "Gain S ${String.format(Locale.getDefault(), "%.1f m", gEnd)}"
+                            gPin != null && gEnd != null && gPin > gEnd -> "Gain P ${String.format(Locale.getDefault(), "%.1fm", gPin)}"
+                            gEnd != null -> "Gain S ${String.format(Locale.getDefault(), "%.1fm", gEnd)}"
                             else -> "Gain --"
                         }
-                        Text(gainText, fontSize = 10.sp, color = Color.White, textAlign = TextAlign.Center, maxLines = 1)
+                        Text(gainText, fontSize = 9.sp, color = Color.White, textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }
             }
@@ -466,10 +459,10 @@ fun RaceScreen(
                 onClick = { showBoaDialog = true },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(32.dp),
+                    .height(28.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A1A1A))
             ) {
-                Text("BOA", fontSize = 12.sp, color = Color.White)
+                Text("BOA", fontSize = 11.sp, color = Color.White, maxLines = 1)
             }
 
             // === RIGA 6: STATUS ===
@@ -659,10 +652,10 @@ fun TimeBoxSmall(value: String, color: Color, isButton: Boolean = false) {
     Text(
         text = value,
         color = color,
-        fontSize = if (isButton) 10.sp else 13.sp,
+        fontSize = if (isButton) 10.sp else 14.sp,
         textAlign = TextAlign.Center,
         maxLines = 1,
-        modifier = Modifier.width(52.dp)
+        modifier = Modifier.width(56.dp)
     )
 }
 
@@ -673,9 +666,9 @@ fun TinyButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),
         modifier = Modifier
-            .height(22.dp)
-            .widthIn(min = 28.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+            .height(20.dp)
+            .widthIn(min = 26.dp),
+        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)
     ) {
         Text(text, color = Color.White, fontSize = 8.sp, maxLines = 1)
     }
@@ -687,7 +680,7 @@ fun SimField(value: String, onValueChange: (String) -> Unit, label: String, modi
         value = value,
         onValueChange = onValueChange,
         label = { Text(label, fontSize = 7.sp, maxLines = 1) },
-        modifier = modifier.height(38.dp),
+        modifier = modifier.height(36.dp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
         maxLines = 1,
