@@ -155,6 +155,17 @@ class RaceViewModel : ViewModel() {
         _countdownSeconds.value = seconds
     }
 
+    fun syncCountdown() {
+        if (!_isCountdownRunning.value) return
+        val current = _countdownSeconds.value
+        val remainder = current % 60
+        _countdownSeconds.value = if (remainder > 30) {
+            current + (60 - remainder)
+        } else {
+            current - remainder
+        }
+    }
+
     fun toggleTTB() {
         _showTTB.value = !_showTTB.value
     }

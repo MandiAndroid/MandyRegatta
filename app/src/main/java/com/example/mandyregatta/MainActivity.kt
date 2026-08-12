@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.mandyregatta.ui.screens.BoatListScreen
 import com.example.mandyregatta.ui.screens.PolarEditScreen
 import com.example.mandyregatta.ui.screens.RaceScreen
@@ -29,16 +30,18 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val navController = rememberNavController()
                     NavHost(navController = navController, startDestination = "boat_list") {
+
                         composable("boat_list") {
                             BoatListScreen(
                                 onNavigateToPolarEdit = { boatId ->
                                     navController.navigate("polar_edit/$boatId")
                                 },
                                 onNavigateToRaceSetup = { boatId ->
-                                    navController.navigate("race_setup/$boatId")
+                                    navController.navigate("race?boatId=$boatId")
                                 }
                             )
                         }
+
                         composable("polar_edit/{boatId}") { backStackEntry ->
                             val boatId = backStackEntry.arguments?.getString("boatId") ?: ""
                             PolarEditScreen(
@@ -46,21 +49,29 @@ class MainActivity : ComponentActivity() {
                                 onBack = { navController.popBackStack() }
                             )
                         }
+
                         composable("race_setup/{boatId}") { backStackEntry ->
                             val boatId = backStackEntry.arguments?.getString("boatId") ?: ""
                             StartLineSetupScreen(
                                 boatId = boatId,
                                 onBack = { navController.popBackStack() },
                                 onNavigateToRace = {
-                                    navController.navigate("race")
+                                    navController.navigate("race?boatId=$boatId")
                                 }
                             )
                         }
-                        composable("race") {
+
+                        composable(
+                            route = "race?boatId={boatId}",
+                            arguments = listOf(navArgument("boatId") { defaultValue = "" })
+                        ) { backStackEntry ->
+                            val boatId = backStackEntry.arguments?.getString("boatId") ?: ""
                             RaceScreen(
+                                boatId = boatId,
                                 onBack = { navController.popBackStack() }
                             )
                         }
+
                     }
                 }
             }
