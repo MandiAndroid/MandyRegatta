@@ -154,6 +154,7 @@ class RaceViewModel : ViewModel() {
         _countdownSeconds.value = seconds
     }
 
+    // 🔴 NUOVO: Sync timer al minuto più vicino
     fun syncCountdown() {
         if (!_isCountdownRunning.value) return
         val current = _countdownSeconds.value

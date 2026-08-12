@@ -1,6 +1,7 @@
 package com.example.mandyregatta.ui.screens
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +35,50 @@ import com.example.mandyregatta.viewmodel.BoatViewModelFactory
 import com.example.mandyregatta.viewmodel.RaceViewModel
 import java.util.Locale
 
+// === SharedPreferences helpers ===
+fun saveStartLine(context: Context, boatId: String, pin: GeoPoint?, boatEnd: GeoPoint?) {
+    val prefs = context.getSharedPreferences("race_prefs", Context.MODE_PRIVATE)
+    with(prefs.edit()) {
+        if (pin != null) {
+            putString("pin_lat_$boatId", pin.latitude.toString())
+            putString("pin_lon_$boatId", pin.longitude.toString())
+        } else {
+            remove("pin_lat_$boatId")
+            remove("pin_lon_$boatId")
+        }
+        if (boatEnd != null) {
+            putString("end_lat_$boatId", boatEnd.latitude.toString())
+            putString("end_lon_$boatId", boatEnd.longitude.toString())
+        } else {
+            remove("end_lat_$boatId")
+            remove("end_lon_$boatId")
+        }
+        apply()
+    }
+}
+
+fun loadStartLine(context: Context, boatId: String): Pair<GeoPoint?, GeoPoint?> {
+    val prefs = context.getSharedPreferences("race_prefs", Context.MODE_PRIVATE)
+    val pinLat = prefs.getString("pin_lat_$boatId", null)?.toDoubleOrNull()
+    val pinLon = prefs.getString("pin_lon_$boatId", null)?.toDoubleOrNull()
+    val endLat = prefs.getString("end_lat_$boatId", null)?.toDoubleOrNull()
+    val endLon = prefs.getString("end_lon_$boatId", null)?.toDoubleOrNull()
+    val pin = if (pinLat != null && pinLon != null) GeoPoint(pinLat, pinLon) else null
+    val end = if (endLat != null && endLon != null) GeoPoint(endLat, endLon) else null
+    return Pair(pin, end)
+}
+
+fun clearStartLine(context: Context, boatId: String) {
+    val prefs = context.getSharedPreferences("race_prefs", Context.MODE_PRIVATE)
+    with(prefs.edit()) {
+        remove("pin_lat_$boatId")
+        remove("pin_lon_$boatId")
+        remove("end_lat_$boatId")
+        remove("end_lon_$boatId")
+        apply()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RaceScreen(
@@ -48,14 +93,23 @@ fun RaceScreen(
     )
     val boats by boatViewModel.boats.collectAsState()
 
+    // Seleziona barca e controlla se ci sono punti salvati
+    var showRestoreDialog by remember { mutableStateOf(false) }
+
     LaunchedEffect(boatId, boats) {
         if (boatId.isNotBlank()) {
             boats.find { it.id == boatId }?.let { boat ->
                 raceViewModel.selectBoat(boat)
             }
+            // Controlla se ci sono punti salvati
+            val (savedPin, savedEnd) = loadStartLine(context, boatId)
+            if (savedPin != null || savedEnd != null) {
+                showRestoreDialog = true
+            }
         }
     }
 
+    // Forza landscape
     val activity = context as? android.app.Activity
     DisposableEffect(Unit) {
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -70,6 +124,7 @@ fun RaceScreen(
         }
     }
 
+    // GPS
     val gpsManager = remember { GpsManager(context) }
     val gpsLocation by gpsManager.location.collectAsState()
 
@@ -93,6 +148,7 @@ fun RaceScreen(
         onDispose { gpsManager.stopUpdates() }
     }
 
+    // NMEA
     val nmeaManager = remember { NmeaManager() }
     val nmeaData by nmeaManager.nmeaData.collectAsState()
     val isConnected by nmeaManager.isConnected.collectAsState()
@@ -105,6 +161,7 @@ fun RaceScreen(
         raceViewModel.updateCalculations(merged)
     }
 
+    // Stati dal ViewModel
     val countdown by raceViewModel.countdownSeconds.collectAsState()
     val isRunning by raceViewModel.isCountdownRunning.collectAsState()
     val distanceToLine by raceViewModel.distanceToLine.collectAsState()
@@ -125,6 +182,7 @@ fun RaceScreen(
     val pin by raceViewModel.pin.collectAsState()
     val boatEnd by raceViewModel.boatEnd.collectAsState()
 
+    // Stati locali
     var selectedPreset by remember { mutableIntStateOf(300) }
     var showSim by remember { mutableStateOf(false) }
     var simTws by remember { mutableStateOf("12") }
@@ -138,8 +196,11 @@ fun RaceScreen(
     var showRepositionPin by remember { mutableStateOf(false) }
     var showRepositionS by remember { mutableStateOf(false) }
 
-    var markBearing by remember { mutableStateOf("") }
-    var markDistance by remember { mutableStateOf("") }
+    // Dialog BOA
+    var showBoaDialog by remember { mutableStateOf(false) }
+    var boaBearing by remember { mutableStateOf("") }
+    var boaDistance by remember { mutableStateOf("") }
+    var boaGateOffset by remember { mutableStateOf("0") }
 
     Scaffold(
         topBar = {
@@ -165,7 +226,7 @@ fun RaceScreen(
                 .padding(horizontal = 4.dp, vertical = 1.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // === RIGA 1: HEADER (TWS/TWD - FL TWD) ===
+            // === RIGA 1: HEADER ===
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -174,17 +235,17 @@ fun RaceScreen(
                 Column {
                     Text(
                         "TWS ${nmeaData.tws?.let { String.format(Locale.getDefault(), "%.1f kn", it) } ?: "--"}",
-                        color = Color.White, fontSize = 11.sp, lineHeight = 12.sp
+                        color = Color.White, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1
                     )
                     Text(
                         "TWD ${nmeaData.twd?.let { String.format(Locale.getDefault(), "%.0f°", it) } ?: "--"}",
-                        color = Color.Gray, fontSize = 9.sp, lineHeight = 10.sp
+                        color = Color.Gray, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1
                     )
                 }
                 Text("▼", color = Color.White, fontSize = 14.sp)
                 Text(
                     "FL TWD ${flTwd?.let { String.format(Locale.getDefault(), "%.0f°", it) } ?: "--"}",
-                    color = Color.White, fontSize = 11.sp
+                    color = Color.White, fontSize = 11.sp, maxLines = 1
                 )
             }
 
@@ -196,7 +257,7 @@ fun RaceScreen(
             ) {
                 Text(
                     "${distToPin?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "--"}m",
-                    color = Color.White, fontSize = 12.sp, modifier = Modifier.width(50.dp), textAlign = TextAlign.End
+                    color = Color.White, fontSize = 12.sp, modifier = Modifier.width(50.dp), textAlign = TextAlign.End, maxLines = 1
                 )
 
                 Card(
@@ -210,7 +271,9 @@ fun RaceScreen(
                                 onTap = {
                                     if (pin == null) {
                                         gpsLocation?.let {
-                                            raceViewModel.updatePin(GeoPoint(it.latitude, it.longitude))
+                                            val p = GeoPoint(it.latitude, it.longitude)
+                                            raceViewModel.updatePin(p)
+                                            if (boatId.isNotBlank()) saveStartLine(context, boatId, p, raceViewModel.boatEnd.value)
                                         }
                                     }
                                 },
@@ -221,7 +284,7 @@ fun RaceScreen(
                         }
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("🚩 P", color = if (pin == null) Color.Black else Color.White, fontSize = 10.sp)
+                        Text("🚩 P", color = if (pin == null) Color.Black else Color.White, fontSize = 10.sp, maxLines = 1)
                     }
                 }
 
@@ -244,7 +307,9 @@ fun RaceScreen(
                                 onTap = {
                                     if (boatEnd == null) {
                                         gpsLocation?.let {
-                                            raceViewModel.updateBoatEnd(GeoPoint(it.latitude, it.longitude))
+                                            val e = GeoPoint(it.latitude, it.longitude)
+                                            raceViewModel.updateBoatEnd(e)
+                                            if (boatId.isNotBlank()) saveStartLine(context, boatId, raceViewModel.pin.value, e)
                                         }
                                     }
                                 },
@@ -255,13 +320,13 @@ fun RaceScreen(
                         }
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("🟢 S", color = if (boatEnd == null) Color.Black else Color.White, fontSize = 10.sp)
+                        Text("🟢 S", color = if (boatEnd == null) Color.Black else Color.White, fontSize = 10.sp, maxLines = 1)
                     }
                 }
 
                 Text(
                     "${distToBoatEnd?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "--"}m",
-                    color = Color.White, fontSize = 12.sp, modifier = Modifier.width(50.dp), textAlign = TextAlign.Start
+                    color = Color.White, fontSize = 12.sp, modifier = Modifier.width(50.dp), textAlign = TextAlign.Start, maxLines = 1
                 )
             }
 
@@ -312,7 +377,7 @@ fun RaceScreen(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Countdown con bottoni
+                // Countdown
                 Card(
                     modifier = Modifier.weight(1.2f),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
@@ -323,7 +388,6 @@ fun RaceScreen(
                             .padding(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Bottoni a sinistra
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             if (!isRunning) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -344,9 +408,10 @@ fun RaceScreen(
                         val seconds = countdown % 60
                         Text(
                             text = String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds),
-                            fontSize = 36.sp,
+                            fontSize = 26.sp,
                             color = if (countdown <= 60 && countdown > 0 && seconds % 2 == 0) Color.Red else Color(0xFF4CAF50),
                             textAlign = TextAlign.Center,
+                            maxLines = 1,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -361,96 +426,53 @@ fun RaceScreen(
                         modifier = Modifier.padding(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("DISTANCE TO LINE", color = Color.Gray, fontSize = 8.sp)
+                        Text("DISTANCE TO LINE", color = Color.Gray, fontSize = 8.sp, maxLines = 1)
                         Text(
                             distanceToLine?.let {
                                 if (it < 0) "OUT" else String.format(Locale.getDefault(), "%.1f", it)
                             } ?: "--",
                             fontSize = 28.sp,
-                            color = if ((distanceToLine ?: 0.0) < 0) Color.Red else Color.White
+                            color = if ((distanceToLine ?: 0.0) < 0) Color.Red else Color.White,
+                            maxLines = 1
                         )
                     }
                 }
 
-                // Gain
+                // Gain (su una riga)
                 Card(
                     modifier = Modifier.weight(0.8f),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
                 ) {
-                    Column(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(4.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         val gPin = gainPin
                         val gEnd = gainBoatEnd
                         val gainText = when {
-                            gPin != null && gEnd != null && gPin > gEnd -> "Gain P\n${String.format(Locale.getDefault(), "%.1f m", gPin)}"
-                            gEnd != null -> "Gain S\n${String.format(Locale.getDefault(), "%.1f m", gEnd)}"
-                            else -> "Gain\n--"
+                            gPin != null && gEnd != null && gPin > gEnd -> "Gain P ${String.format(Locale.getDefault(), "%.1f m", gPin)}"
+                            gEnd != null -> "Gain S ${String.format(Locale.getDefault(), "%.1f m", gEnd)}"
+                            else -> "Gain --"
                         }
-                        Text(gainText, fontSize = 10.sp, color = Color.White, textAlign = TextAlign.Center, lineHeight = 12.sp)
+                        Text(gainText, fontSize = 10.sp, color = Color.White, textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }
             }
 
-            // === RIGA 5: GAIN + LAYLINE + TWA + SAFETY ===
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            // === RIGA 5: PULSANTE BOA ===
+            Button(
+                onClick = { showBoaDialog = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(32.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A1A1A))
             ) {
-                InfoBoxSmall(
-                    label = "GAIN",
-                    value = gainPin?.let { String.format(Locale.getDefault(), "%.1f m", it) } ?: "--",
-                    modifier = Modifier.weight(1f)
-                )
-                InfoBoxSmall(
-                    label = "LAYLINE",
-                    value = if (isOnLayline) "ON" else laylineDist?.let { String.format(Locale.getDefault(), "%.0f m", it) } ?: "--",
-                    modifier = Modifier.weight(1f)
-                )
-                InfoBoxSmall(
-                    label = "TWA OPT",
-                    value = recommendedTwa?.let { String.format(Locale.getDefault(), "%.0f°", it) } ?: "--",
-                    modifier = Modifier.weight(1f)
-                )
-                InfoBoxSmall(
-                    label = "SAFETY",
-                    value = "${safetyOffset}s",
-                    modifier = Modifier.weight(1f),
-                    onClick = { showSafetyDialog = true }
-                )
+                Text("BOA", fontSize = 12.sp, color = Color.White)
             }
 
-            // === RIGA 6: BOA BEARING + DISTANCE ===
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SimField(
-                    value = markBearing,
-                    onValueChange = { markBearing = it },
-                    label = "Boa °",
-                    modifier = Modifier.weight(1f)
-                )
-                SimField(
-                    value = markDistance,
-                    onValueChange = { markDistance = it },
-                    label = "Boa NM",
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    onClick = {
-                        val b = markBearing.replace(',', '.').toDoubleOrNull()
-                        val d = markDistance.replace(',', '.').toDoubleOrNull()
-                        if (b != null && d != null) raceViewModel.setMarkByBearing(b, d)
-                    },
-                    modifier = Modifier.height(28.dp),
-                    enabled = markBearing.isNotBlank() && markDistance.isNotBlank()
-                ) { Text("Set", fontSize = 8.sp) }
-            }
-
-            // === RIGA 7: STATUS ===
+            // === RIGA 6: STATUS ===
             HorizontalDivider(color = Color.DarkGray, modifier = Modifier.height(1.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -459,30 +481,30 @@ fun RaceScreen(
             ) {
                 Text(
                     if (gpsLocation != null) "GPS OK" else "GPS --",
-                    color = if (gpsLocation != null) Color(0xFF4CAF50) else Color.Red, fontSize = 9.sp
+                    color = if (gpsLocation != null) Color(0xFF4CAF50) else Color.Red, fontSize = 9.sp, maxLines = 1
                 )
                 Text(
                     if (isConnected) "NMEA ${nmeaManager.connectionType.value}" else "NMEA OFF",
-                    color = if (isConnected) Color(0xFF4CAF50) else Color.Gray, fontSize = 9.sp
+                    color = if (isConnected) Color(0xFF4CAF50) else Color.Gray, fontSize = 9.sp, maxLines = 1
                 )
                 Button(
                     onClick = { showSim = !showSim },
                     colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),
                     modifier = Modifier.height(20.dp)
-                ) { Text(if (showSim) "Sim▲" else "Sim▼", fontSize = 8.sp) }
+                ) { Text(if (showSim) "Sim▲" else "Sim▼", fontSize = 8.sp, maxLines = 1) }
             }
 
             if (showSim) {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))) {
                     Column(modifier = Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            SimField(simTws, { simTws = it }, "TWS", modifier = Modifier.weight(1f))
-                            SimField(simTwa, { simTwa = it }, "TWA", modifier = Modifier.weight(1f))
-                            SimField(simSpeed, { simSpeed = it }, "SOG", modifier = Modifier.weight(1f))
+                            SimField(simTws, { simTws = it }, "TWS", Modifier.weight(1f))
+                            SimField(simTwa, { simTwa = it }, "TWA", Modifier.weight(1f))
+                            SimField(simSpeed, { simSpeed = it }, "SOG", Modifier.weight(1f))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            SimField(simLat, { simLat = it }, "Lat", modifier = Modifier.weight(1f))
-                            SimField(simLon, { simLon = it }, "Lon", modifier = Modifier.weight(1f))
+                            SimField(simLat, { simLat = it }, "Lat", Modifier.weight(1f))
+                            SimField(simLon, { simLon = it }, "Lon", Modifier.weight(1f))
                         }
                         Button(onClick = {
                             nmeaManager.setSimulatedData(NmeaData(
@@ -493,7 +515,7 @@ fun RaceScreen(
                                 longitude = simLon.toDoubleOrNull()
                             ))
                         }, modifier = Modifier.fillMaxWidth().height(26.dp)) {
-                            Text("Invia", fontSize = 9.sp)
+                            Text("Invia", fontSize = 9.sp, maxLines = 1)
                         }
                     }
                 }
@@ -503,7 +525,30 @@ fun RaceScreen(
         }
     }
 
-    // Dialogs
+    // === DIALOG: Ripristina linea ===
+    if (showRestoreDialog) {
+        AlertDialog(
+            onDismissRequest = { showRestoreDialog = false },
+            title = { Text("Ripristina linea", fontSize = 14.sp) },
+            text = { Text("Vuoi mantenere i punti di partenza precedenti per questa barca?", fontSize = 12.sp) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val (savedPin, savedEnd) = loadStartLine(context, boatId)
+                    savedPin?.let { raceViewModel.updatePin(it) }
+                    savedEnd?.let { raceViewModel.updateBoatEnd(it) }
+                    showRestoreDialog = false
+                }) { Text("Sì, mantieni") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    clearStartLine(context, boatId)
+                    showRestoreDialog = false
+                }) { Text("No, cancella") }
+            }
+        )
+    }
+
+    // === DIALOG: Riposiziona Pin ===
     if (showRepositionPin) {
         AlertDialog(
             onDismissRequest = { showRepositionPin = false },
@@ -511,7 +556,11 @@ fun RaceScreen(
             text = { Text("Aggiornare posizione Pin con GPS?", fontSize = 12.sp) },
             confirmButton = {
                 TextButton(onClick = {
-                    gpsLocation?.let { raceViewModel.updatePin(GeoPoint(it.latitude, it.longitude)) }
+                    gpsLocation?.let {
+                        val p = GeoPoint(it.latitude, it.longitude)
+                        raceViewModel.updatePin(p)
+                        if (boatId.isNotBlank()) saveStartLine(context, boatId, p, raceViewModel.boatEnd.value)
+                    }
                     showRepositionPin = false
                 }) { Text("Sì") }
             },
@@ -521,6 +570,7 @@ fun RaceScreen(
         )
     }
 
+    // === DIALOG: Riposiziona S ===
     if (showRepositionS) {
         AlertDialog(
             onDismissRequest = { showRepositionS = false },
@@ -528,7 +578,11 @@ fun RaceScreen(
             text = { Text("Aggiornare posizione S con GPS?", fontSize = 12.sp) },
             confirmButton = {
                 TextButton(onClick = {
-                    gpsLocation?.let { raceViewModel.updateBoatEnd(GeoPoint(it.latitude, it.longitude)) }
+                    gpsLocation?.let {
+                        val e = GeoPoint(it.latitude, it.longitude)
+                        raceViewModel.updateBoatEnd(e)
+                        if (boatId.isNotBlank()) saveStartLine(context, boatId, raceViewModel.pin.value, e)
+                    }
                     showRepositionS = false
                 }) { Text("Sì") }
             },
@@ -538,18 +592,50 @@ fun RaceScreen(
         )
     }
 
+    // === DIALOG: BOA ===
+    if (showBoaDialog) {
+        AlertDialog(
+            onDismissRequest = { showBoaDialog = false },
+            title = { Text("Boa di bolina", fontSize = 14.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SimField(boaBearing, { boaBearing = it }, "Bearing °", Modifier.weight(1f))
+                        SimField(boaDistance, { boaDistance = it }, "Dist NM", Modifier.weight(1f))
+                        SimField(boaGateOffset, { boaGateOffset = it }, "Gate m", Modifier.weight(1f))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val b = boaBearing.replace(',', '.').toDoubleOrNull()
+                    val d = boaDistance.replace(',', '.').toDoubleOrNull()
+                    if (b != null && d != null) {
+                        raceViewModel.setMarkByBearing(b, d)
+                    }
+                    showBoaDialog = false
+                }) { Text("Salva") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBoaDialog = false }) { Text("Annulla") }
+            }
+        )
+    }
+
+    // === DIALOG: Safety ===
     if (showSafetyDialog) {
         AlertDialog(
             onDismissRequest = { showSafetyDialog = false },
             title = { Text("Tempo di sicurezza", fontSize = 14.sp) },
             text = {
                 Column {
-                    Text("Secondi margine OCS:", fontSize = 12.sp)
+                    Text("Secondi margine OCS:", fontSize = 12.sp, maxLines = 1)
                     OutlinedTextField(
                         value = tempSafety,
                         onValueChange = { tempSafety = it },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
+                        maxLines = 1,
                         modifier = Modifier.height(48.dp),
                         textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
                     )
@@ -575,6 +661,7 @@ fun TimeBoxSmall(value: String, color: Color, isButton: Boolean = false) {
         color = color,
         fontSize = if (isButton) 10.sp else 13.sp,
         textAlign = TextAlign.Center,
+        maxLines = 1,
         modifier = Modifier.width(52.dp)
     )
 }
@@ -590,24 +677,7 @@ fun TinyButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
             .widthIn(min = 28.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
     ) {
-        Text(text, color = Color.White, fontSize = 8.sp)
-    }
-}
-
-@Composable
-fun InfoBoxSmall(label: String, value: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A)),
-        onClick = onClick ?: {}
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 3.dp, horizontal = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(label, color = Color.Gray, fontSize = 8.sp)
-            Text(value, fontSize = 11.sp, color = Color.White, textAlign = TextAlign.Center)
-        }
+        Text(text, color = Color.White, fontSize = 8.sp, maxLines = 1)
     }
 }
 
@@ -616,9 +686,11 @@ fun SimField(value: String, onValueChange: (String) -> Unit, label: String, modi
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, fontSize = 7.sp) },
+        label = { Text(label, fontSize = 7.sp, maxLines = 1) },
         modifier = modifier.height(38.dp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        maxLines = 1,
         textStyle = LocalTextStyle.current.copy(fontSize = 9.sp)
     )
 }
