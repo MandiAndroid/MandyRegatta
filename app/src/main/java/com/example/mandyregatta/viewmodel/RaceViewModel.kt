@@ -31,6 +31,14 @@ class RaceViewModel : ViewModel() {
     private val _countdownSeconds = MutableStateFlow(300)
     val countdownSeconds: StateFlow<Int> = _countdownSeconds.asStateFlow()
 
+    private val _elapsedAfterStart = MutableStateFlow(0)
+    val elapsedAfterStart: StateFlow<Int> =
+        _elapsedAfterStart.asStateFlow()
+
+    private val _raceStarted = MutableStateFlow(false)
+    val raceStarted: StateFlow<Boolean> =
+        _raceStarted.asStateFlow()
+
     private val _isCountdownRunning = MutableStateFlow(false)
     val isCountdownRunning: StateFlow<Boolean> = _isCountdownRunning.asStateFlow()
 
@@ -132,29 +140,61 @@ class RaceViewModel : ViewModel() {
     }
 
     fun startCountdown(seconds: Int) {
+        if (_isCountdownRunning.value) {
+            return
+        }
+
         countdownJob?.cancel()
-        _countdownSeconds.value = seconds
+
+        if (!_raceStarted.value && _countdownSeconds.value <= 0) {
+            _countdownSeconds.value = seconds
+        }
+
         _isCountdownRunning.value = true
+
         countdownJob = viewModelScope.launch {
-            while (_countdownSeconds.value > 0) {
+            while (_isCountdownRunning.value) {
                 delay(1000)
-                _countdownSeconds.value -= 1
+
+                if (!_isCountdownRunning.value) {
+                    break
+                }
+
+                if (!_raceStarted.value) {
+                    if (_countdownSeconds.value > 0) {
+                        _countdownSeconds.value -= 1
+                    } else {
+                        _raceStarted.value = true
+                        _elapsedAfterStart.value = 1
+                    }
+                } else {
+                    _elapsedAfterStart.value += 1
+                }
             }
-            _isCountdownRunning.value = false
         }
     }
 
     fun stopCountdown() {
-        countdownJob?.cancel()
         _isCountdownRunning.value = false
+        countdownJob?.cancel()
+        countdownJob = null
     }
 
     fun resetCountdown(seconds: Int) {
         stopCountdown()
+
+        _raceStarted.value = false
+        _elapsedAfterStart.value = 0
         _countdownSeconds.value = seconds
     }
 
-    // 🔴 NUOVO: Sync timer al minuto più vicino
+    fun adjustCountdown(deltaSeconds: Int) {
+        _countdownSeconds.value =
+            (_countdownSeconds.value + deltaSeconds)
+                .coerceAtLeast(0)
+    }
+
+    //Sync timer al minuto più vicino
     fun syncCountdown() {
         if (!_isCountdownRunning.value) return
         val current = _countdownSeconds.value
