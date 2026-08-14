@@ -1416,19 +1416,28 @@ fun StartingProcedureScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val savedLine =
-                            loadStartingProcedureLine(
-                                context = context,
-                                boatId = boatId
-                            )
+                        val savedLine = loadStartingProcedureLine(
+                            context = context,
+                            boatId = boatId
+                        )
 
-                        savedLine.first?.let {
+                        val restoredPin = savedLine.first
+                        val restoredStarboard = savedLine.second
+
+                        restoredPin?.let {
                             raceViewModel.updatePin(it)
                         }
 
-                        savedLine.second?.let {
+                        restoredStarboard?.let {
                             raceViewModel.updateBoatEnd(it)
                         }
+
+                        val restoredNmeaData = nmeaData.copy(
+                            latitude = nmeaData.latitude ?: gpsLocation?.latitude,
+                            longitude = nmeaData.longitude ?: gpsLocation?.longitude
+                        )
+
+                        raceViewModel.updateCalculations(restoredNmeaData)
 
                         showRestoreLineDialog = false
                     }

@@ -233,10 +233,47 @@ class RaceViewModel : ViewModel() {
             _distToPin.value = dPin
             _distToBoatEnd.value = dEnd
 
-            val proj = projectOnLine(nmea.latitude, nmea.longitude, pin, boatEnd)
-            val lineLen = haversine(pin.latitude, pin.longitude, boatEnd.latitude, boatEnd.longitude)
-            _gainPin.value = if (proj in 0.0..lineLen) proj else null
-            _gainBoatEnd.value = if (proj in 0.0..lineLen) lineLen - proj else null
+            val lineLen = haversine(
+                pin.latitude,
+                pin.longitude,
+                boatEnd.latitude,
+                boatEnd.longitude
+            )
+
+            val currentFairLineTwd = _flTwd.value
+            val currentTwd = nmea.twd
+
+            if (currentFairLineTwd != null && currentTwd != null) {
+                val windBias = normalizeAngleDifference(
+                    currentTwd - currentFairLineTwd
+                )
+
+                val gainMeters =
+                    abs(sin(Math.toRadians(windBias))) * lineLen
+
+                when {
+                    windBias > 0.0 -> {
+                        // Starboard/S è il lato favorito.
+                        _gainPin.value = null
+                        _gainBoatEnd.value = gainMeters
+                    }
+
+                    windBias < 0.0 -> {
+                        // Pin/P è il lato favorito.
+                        _gainPin.value = gainMeters
+                        _gainBoatEnd.value = null
+                    }
+
+                    else -> {
+                        // Linea neutra.
+                        _gainPin.value = 0.0
+                        _gainBoatEnd.value = 0.0
+                    }
+                }
+            } else {
+                _gainPin.value = null
+                _gainBoatEnd.value = null
+            }
 
             if (boat != null && nmea.tws != null) {
                 val polarSpeed = getPolarSpeed(boat, nmea.tws, 45.0)
@@ -336,5 +373,18 @@ class RaceViewModel : ViewModel() {
         var brng = Math.toDegrees(atan2(y, x))
         if (brng < 0) brng += 360.0
         return brng
+    }
+    private fun normalizeAngleDifference(angle: Double): Double {
+        var normalized = angle % 360.0
+
+        if (normalized > 180.0) {
+            normalized -= 360.0
+        }
+
+        if (normalized < -180.0) {
+            normalized += 360.0
+        }
+
+        return normalized
     }
 }
