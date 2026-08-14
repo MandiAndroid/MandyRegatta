@@ -65,6 +65,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.media.MediaPlayer
+import android.location.Location
 import com.example.mandyregatta.data.location.GpsManager
 import com.example.mandyregatta.data.model.GeoPoint
 import com.example.mandyregatta.nmea.NmeaManager
@@ -81,6 +82,16 @@ private val IosOrange = Color(0xFFFFA900)
 private val IosGreen = Color(0xFF00E600)
 private val IosRed = Color(0xFFFF2020)
 private val IosBlue = Color(0xFF00A9FF)
+
+private data class SimulationState(
+    val location: Location,
+    val twd: Double,
+    val tws: Double,
+    val sog: Double,
+    val cog: Double,
+    val heading: Double,
+    val targetHeading: Double
+)
 
 private data class SavedWindwardLeeward(
     val bearing: Double?,
@@ -287,6 +298,17 @@ private fun playDing(context: Context) {
 
     player.start()
 }
+
+private fun normalizeHeading(value: Double): Int {
+    val normalized = value % 360.0
+
+    return if (normalized < 0.0) {
+        (normalized + 360.0).toInt()
+    } else {
+        normalized.toInt()
+    }
+}
+
 @Composable
 fun StartingProcedureScreen(
     boatId: String,
@@ -933,9 +955,61 @@ fun StartingProcedureScreen(
                 Text(
                     text = "SET\nW & L",
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     textAlign = TextAlign.Center,
-                    lineHeight = 13.sp
+                    lineHeight = 12.sp
+                )
+            }
+
+            Button(
+                onClick = {
+                    if (simulationActive) {
+                        simulationActive = false
+                        simulationState = null
+                    } else {
+                        simulationTwd = fairLineTwd
+                            ?.let { normalizeHeading(it).toString() }
+                            ?: ""
+
+                        simulationTws = nmeaData.tws
+                            ?.let {
+                                String.format(
+                                    Locale.US,
+                                    "%.1f",
+                                    it
+                                )
+                            }
+                            ?: ""
+
+                        showSimulationDialog = true
+                    }
+                },
+                modifier = Modifier
+                    .weight(0.75f)
+                    .fillMaxHeight(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (simulationActive) {
+                        IosRed
+                    } else {
+                        Color(0xFF303030)
+                    }
+                ),
+                shape = RoundedCornerShape(5.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = 4.dp,
+                    vertical = 4.dp
+                )
+            ) {
+                Text(
+                    text = if (simulationActive) {
+                        "STOP\nSIM"
+                    } else {
+                        "SIMULA"
+                    },
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 12.sp
                 )
             }
 
@@ -1462,6 +1536,112 @@ fun StartingProcedureScreen(
                     }
                 ) {
                     Text("Elimina")
+                }
+            }
+        )
+    }
+
+    if (showSimulationDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showSimulationDialog = false
+            },
+            title = {
+                Text("Simula partenza")
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    OutlinedTextField(
+                        value = simulationTwd,
+                        onValueChange = {
+                            simulationTwd = it
+                        },
+                        label = {
+                            Text(
+                                text = "TWD iniziale [°]",
+                                fontSize = 10.sp
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(57.dp),
+                        textStyle = LocalTextStyle.current.copy(
+                            fontSize = 12.sp
+                        ),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = simulationTws,
+                        onValueChange = {
+                            simulationTws = it
+                        },
+                        label = {
+                            Text(
+                                text = "TWS iniziale [kn]",
+                                fontSize = 10.sp
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(57.dp),
+                        textStyle = LocalTextStyle.current.copy(
+                            fontSize = 12.sp
+                        ),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = simulationInitialSpeed,
+                        onValueChange = {
+                            simulationInitialSpeed = it
+                        },
+                        label = {
+                            Text(
+                                text = "Velocità iniziale [kn]",
+                                fontSize = 10.sp
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(57.dp),
+                        textStyle = LocalTextStyle.current.copy(
+                            fontSize = 12.sp
+                        ),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSimulationDialog = false
+                    }
+                ) {
+                    Text("Avvia")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showSimulationDialog = false
+                    }
+                ) {
+                    Text("Annulla")
                 }
             }
         )
