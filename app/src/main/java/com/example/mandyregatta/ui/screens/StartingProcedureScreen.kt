@@ -1060,9 +1060,15 @@ fun StartingProcedureScreen(
     val distanceToPin by raceViewModel.distToPin.collectAsState()
     val distanceToStarboard by raceViewModel.distToBoatEnd.collectAsState()
     val timeToPin by raceViewModel.timeToPin.collectAsState()
+    val timeToLeftLayline by raceViewModel.timeToLeftLayline.collectAsState()
     val timeToLine by raceViewModel.timeToLineVmg.collectAsState()
+    val timeToRightLayline by raceViewModel.timeToRightLayline.collectAsState()
     val timeToStarboard by raceViewModel.timeToBoatEnd.collectAsState()
     val timeToBurn by raceViewModel.timeToBurn.collectAsState()
+    val timeToBurnPin by raceViewModel.timeToBurnPin.collectAsState()
+    val timeToBurnLeftLayline by raceViewModel.timeToBurnLeftLayline.collectAsState()
+    val timeToBurnRightLayline by raceViewModel.timeToBurnRightLayline.collectAsState()
+    val timeToBurnStarboard by raceViewModel.timeToBurnStarboard.collectAsState()
     val gainPin by raceViewModel.gainPin.collectAsState()
     val gainStarboard by raceViewModel.gainBoatEnd.collectAsState()
     val showTtb by raceViewModel.showTTB.collectAsState()
@@ -1298,7 +1304,7 @@ fun StartingProcedureScreen(
         ) {
             TimeValue(
                 if (showTtb) {
-                    formatSeconds(timeToBurn)
+                    formatSeconds(timeToBurnPin)
                 } else {
                     timeToPin ?: "--:--"
                 }
@@ -1306,9 +1312,9 @@ fun StartingProcedureScreen(
 
             TimeValue(
                 if (showTtb) {
-                    formatSeconds(timeToBurn)
+                    formatSeconds(timeToBurnRightLayline)
                 } else {
-                    timeToLine ?: "--:--"
+                    timeToRightLayline ?: "--:--"
                 }
             )
 
@@ -1334,15 +1340,15 @@ fun StartingProcedureScreen(
 
             TimeValue(
                 if (showTtb) {
-                    formatSeconds(timeToBurn)
+                    formatSeconds(timeToBurnLeftLayline)
                 } else {
-                    timeToLine ?: "--:--"
+                    timeToLeftLayline ?: "--:--"
                 }
             )
 
             TimeValue(
                 if (showTtb) {
-                    formatSeconds(timeToBurn)
+                    formatSeconds(timeToBurnStarboard)
                 } else {
                     timeToStarboard ?: "--:--"
                 }

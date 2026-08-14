@@ -57,6 +57,21 @@ class RaceViewModel : ViewModel() {
     private val _timeToBurn = MutableStateFlow<Double?>(null)
     val timeToBurn: StateFlow<Double?> = _timeToBurn.asStateFlow()
 
+    private val _timeToBurnPin = MutableStateFlow<Double?>(null)
+    val timeToBurnPin: StateFlow<Double?> = _timeToBurnPin.asStateFlow()
+
+    private val _timeToBurnLeftLayline = MutableStateFlow<Double?>(null)
+    val timeToBurnLeftLayline: StateFlow<Double?> =
+        _timeToBurnLeftLayline.asStateFlow()
+
+    private val _timeToBurnRightLayline = MutableStateFlow<Double?>(null)
+    val timeToBurnRightLayline: StateFlow<Double?> =
+        _timeToBurnRightLayline.asStateFlow()
+
+    private val _timeToBurnStarboard = MutableStateFlow<Double?>(null)
+    val timeToBurnStarboard: StateFlow<Double?> =
+        _timeToBurnStarboard.asStateFlow()
+
     private val _laylineDistance = MutableStateFlow<Double?>(null)
     val laylineDistance: StateFlow<Double?> = _laylineDistance.asStateFlow()
 
@@ -77,6 +92,14 @@ class RaceViewModel : ViewModel() {
 
     private val _timeToLineVmg = MutableStateFlow<String?>(null)
     val timeToLineVmg: StateFlow<String?> = _timeToLineVmg.asStateFlow()
+
+    private val _timeToLeftLayline = MutableStateFlow<String?>(null)
+    val timeToLeftLayline: StateFlow<String?> =
+        _timeToLeftLayline.asStateFlow()
+
+    private val _timeToRightLayline = MutableStateFlow<String?>(null)
+    val timeToRightLayline: StateFlow<String?> =
+        _timeToRightLayline.asStateFlow()
 
     private val _gainPin = MutableStateFlow<Double?>(null)
     val gainPin: StateFlow<Double?> = _gainPin.asStateFlow()
@@ -277,13 +300,67 @@ class RaceViewModel : ViewModel() {
             }
 
             if (boat != null && nmea.tws != null) {
-                val polarSpeed = getPolarSpeed(boat, nmea.tws, 45.0)
-                val vmg = polarSpeed * cos(Math.toRadians(45.0))
+                val optimalTwa = findOptimalTwa(boat, nmea.tws)
+                val polarSpeed = getPolarSpeed(boat, nmea.tws, optimalTwa)
+                val vmg = polarSpeed * cos(Math.toRadians(optimalTwa))
+                var leftLaylineDistance: Double? = null
+                var rightLaylineDistance: Double? = null
 
                 _timeToPin.value = formatTime(dPin, vmg)
                 _timeToBoatEnd.value = formatTime(dEnd, vmg)
 
                 _timeToLineVmg.value = formatTime(distLine, vmg)
+
+                val windDirection = nmea.twd
+                if (windDirection != null) {
+                    val upwindDirection = windDirection
+
+                    val leftLaylineBearing =
+                        normalizeHeading(upwindDirection + optimalTwa)
+
+                    val rightLaylineBearing =
+                        normalizeHeading(upwindDirection - optimalTwa)
+
+                    leftLaylineDistance = distanceToLineAlongBearing(
+                        current = GeoPoint(nmea.latitude, nmea.longitude),
+                        pin = pin,
+                        boatEnd = boatEnd,
+                        bearingDegrees = leftLaylineBearing
+                    )
+
+                    rightLaylineDistance = distanceToLineAlongBearing(
+                        current = GeoPoint(nmea.latitude, nmea.longitude),
+                        pin = pin,
+                        boatEnd = boatEnd,
+                        bearingDegrees = rightLaylineBearing
+                    )
+
+                    _timeToLeftLayline.value = leftLaylineDistance?.let {
+                        formatTime(it, vmg)
+                    }
+
+                    _timeToRightLayline.value = rightLaylineDistance?.let {
+                        formatTime(it, vmg)
+                    }
+                } else {
+                    _timeToLeftLayline.value = null
+                    _timeToRightLayline.value = null
+                }
+                _timeToBurnPin.value =
+                    calculateTimeToBurn(dPin, vmg)
+
+                _timeToBurnLeftLayline.value =
+                    calculateTimeToBurn(leftLaylineDistance, vmg)
+
+                _timeToBurnRightLayline.value =
+                    calculateTimeToBurn(rightLaylineDistance, vmg)
+
+                _timeToBurnStarboard.value =
+                    calculateTimeToBurn(dEnd, vmg)
+
+                // Mantiene il valore già usato dal resto della schermata.
+                _timeToBurn.value =
+                    calculateTimeToBurn(distLine, vmg)
 
                 val timeToLineMin = (distLine ?: 0.0) / 1852.0 / vmg * 60.0
                 val remainingSec = _countdownSeconds.value - _safetyOffset.value
@@ -306,6 +383,22 @@ class RaceViewModel : ViewModel() {
         }
     }
 
+    private fun calculateTimeToBurn(
+        distanceMeters: Double?,
+        vmgKnots: Double
+    ): Double? {
+        if (distanceMeters == null || vmgKnots <= 0.1) {
+            return null
+        }
+
+        val availableMinutes =
+            (_countdownSeconds.value - _safetyOffset.value) / 60.0
+
+        val travelMinutes =
+            (distanceMeters / 1852.0) / vmgKnots * 60.0
+
+        return availableMinutes - travelMinutes
+    }
     private fun formatTime(
         distanceMeters: Double,
         vmgKnots: Double
@@ -385,6 +478,59 @@ class RaceViewModel : ViewModel() {
         return dist * cos(angle)
     }
 
+    private fun normalizeHeading(value: Double): Double {
+        return ((value % 360.0) + 360.0) % 360.0
+    }
+    private fun distanceToLineAlongBearing(
+        current: GeoPoint,
+        pin: GeoPoint,
+        boatEnd: GeoPoint,
+        bearingDegrees: Double
+    ): Double? {
+        val earthRadius = 6371000.0
+        val referenceLat = Math.toRadians(current.latitude)
+        val metersPerDegreeLat = Math.PI * earthRadius / 180.0
+        val metersPerDegreeLon = metersPerDegreeLat * cos(referenceLat)
+
+        fun east(point: GeoPoint): Double {
+            return (point.longitude - current.longitude) * metersPerDegreeLon
+        }
+
+        fun north(point: GeoPoint): Double {
+            return (point.latitude - current.latitude) * metersPerDegreeLat
+        }
+
+        val pinEast = east(pin)
+        val pinNorth = north(pin)
+        val lineEast = east(boatEnd) - pinEast
+        val lineNorth = north(boatEnd) - pinNorth
+
+        val bearingRad = Math.toRadians(bearingDegrees)
+        val directionEast = sin(bearingRad)
+        val directionNorth = cos(bearingRad)
+
+        val denominator =
+            directionEast * lineNorth - directionNorth * lineEast
+
+        if (abs(denominator) < 0.000001) {
+            return null
+        }
+
+        val distanceAlongBearing =
+            (pinEast * lineNorth - pinNorth * lineEast) / denominator
+
+        val linePosition =
+            (pinEast * directionNorth - pinNorth * directionEast) / denominator
+
+        return if (
+            distanceAlongBearing >= 0.0 &&
+            linePosition in 0.0..1.0
+        ) {
+            distanceAlongBearing
+        } else {
+            null
+        }
+    }
     private fun bearing(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val dLon = Math.toRadians(lon2 - lon1)
         val lat1Rad = Math.toRadians(lat1)
