@@ -24,15 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -118,10 +114,10 @@ private fun formatDecimal(value: Double): String {
     return String.format(Locale.US, "%.2f", value)
 }
 
-private fun playStart(context: android.content.Context) {
+private fun playStart(context: Context) {
     val player = MediaPlayer.create(
         context,
-        com.example.mandyregatta.R.raw.start
+        R.raw.start
     )
 
     player?.setOnCompletionListener {
@@ -861,12 +857,12 @@ fun StartingProcedureScreen(
                     nextTargetSog - current.sog
                     ).coerceIn(-0.25, 0.25)
 
-            val sogDelta = (
-                    nextTargetSog - current.sog
-                    ).coerceIn(
-                    minimumValue = -0.25,
-                    maximumValue = 0.25
-                )
+//            val sogDelta = (
+//                    nextTargetSog - current.sog
+//                    ).coerceIn(
+//                    minimumValue = -0.25,
+//                    maximumValue = 0.25
+//                )
 
             val distanceMeters = nextSog * 0.514444
 
@@ -930,21 +926,21 @@ fun StartingProcedureScreen(
             )
 
             if (pinLocation != null && starboardLocation != null) {
-                val lineBearing = bearingBetween(pinLocation, starboardLocation)
-                val lineLength = pinLocation.distanceTo(starboardLocation).toDouble()
+//                val lineBearing = bearingBetween(pinLocation, starboardLocation)
+//                val lineLength = pinLocation.distanceTo(starboardLocation).toDouble()
 
-                val alongLineDistance = Random.nextDouble(
-                    0.0,
-                    lineLength.coerceAtLeast(1.0)
-                )
+//                val alongLineDistance = Random.nextDouble(
+//                    0.0,
+//                    lineLength.coerceAtLeast(1.0)
+//                )
 
-                val lateralDistance = Random.nextDouble(-10.0, 50.0)
+//                val lateralDistance = Random.nextDouble(-10.0, 50.0)
 
-                val alongPoint = destinationLocation(
-                    source = pinLocation,
-                    bearingDegrees = lineBearing,
-                    distanceMeters = alongLineDistance
-                )
+//                val alongPoint = destinationLocation(
+//                    source = pinLocation,
+//                    bearingDegrees = lineBearing,
+//                    distanceMeters = alongLineDistance
+//                )
 
                 val targetHeading = targetLocation?.let { target ->
                     bearingBetween(
@@ -996,9 +992,9 @@ fun StartingProcedureScreen(
 
             simulationState = nextState
 
-            val simulatedTwa = (
-                    nextTwd - nextHeading + 360.0
-                    ) % 360.0
+//            val simulatedTwa = (
+//                    nextTwd - nextHeading + 360.0
+//                    ) % 360.0
 
             nmeaManager.setSimulatedData(
                 NmeaData(

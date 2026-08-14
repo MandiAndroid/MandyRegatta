@@ -252,6 +252,7 @@ class RaceViewModel : ViewModel() {
 //                        "pin=$_pin, boatEnd=$_boatEnd"
 //            )
 //        )
+
         if (pin != null && boatEnd != null && nmea.latitude != null && nmea.longitude != null) {
             val distLine = distancePointToLine(
                 nmea.latitude, nmea.longitude,
