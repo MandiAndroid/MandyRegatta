@@ -244,6 +244,11 @@ class RaceViewModel : ViewModel() {
         val mark = _mark.value
         val boat = _selectedBoat.value
 
+        println(
+            "TTB DEBUG boat=${_selectedBoat.value?.name}, " +
+                    "tws=${nmea.tws}, twd=${nmea.twd}, " +
+                    "lat=${nmea.latitude}, lon=${nmea.longitude}"
+        )
         if (pin != null && boatEnd != null && nmea.latitude != null && nmea.longitude != null) {
             val distLine = distancePointToLine(
                 nmea.latitude, nmea.longitude,
@@ -337,11 +342,11 @@ class RaceViewModel : ViewModel() {
 
                     _timeToLeftLayline.value = leftLaylineDistance?.let {
                         formatTime(it, vmg)
-                    }
+                    } ?: "OUT"
 
                     _timeToRightLayline.value = rightLaylineDistance?.let {
                         formatTime(it, vmg)
-                    }
+                    } ?: "OUT"
                 } else {
                     _timeToLeftLayline.value = null
                     _timeToRightLayline.value = null
@@ -520,7 +525,7 @@ class RaceViewModel : ViewModel() {
             (pinEast * lineNorth - pinNorth * lineEast) / denominator
 
         val linePosition =
-            (pinEast * directionNorth - pinNorth * directionEast) / denominator
+            (pinNorth * directionEast - pinEast * directionNorth) / denominator
 
         return if (
             distanceAlongBearing >= 0.0 &&

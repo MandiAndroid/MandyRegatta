@@ -1312,7 +1312,7 @@ fun StartingProcedureScreen(
 
             TimeValue(
                 if (showTtb) {
-                    formatSeconds(timeToBurnRightLayline)
+                    timeToBurnRightLayline?.let { formatSeconds(it) } ?: "OUT"
                 } else {
                     timeToRightLayline ?: "--:--"
                 }
@@ -1340,7 +1340,7 @@ fun StartingProcedureScreen(
 
             TimeValue(
                 if (showTtb) {
-                    formatSeconds(timeToBurnLeftLayline)
+                    timeToBurnLeftLayline?.let { formatSeconds(it) } ?: "OUT"
                 } else {
                     timeToLeftLayline ?: "--:--"
                 }
