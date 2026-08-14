@@ -384,6 +384,30 @@ fun StartingProcedureScreen(
         mutableStateOf(false)
     }
 
+    var simulationActive by remember {
+        mutableStateOf(false)
+    }
+
+    var simulationState by remember {
+        mutableStateOf<SimulationState?>(null)
+    }
+
+    var simulationTwd by remember {
+        mutableStateOf("")
+    }
+
+    var simulationTws by remember {
+        mutableStateOf("")
+    }
+
+    var simulationInitialSpeed by remember {
+        mutableStateOf("")
+    }
+
+    var showSimulationDialog by remember {
+        mutableStateOf(false)
+    }
+
     LaunchedEffect(selectedBoat) {
         selectedBoat?.let {
             raceViewModel.selectBoat(it)
