@@ -282,11 +282,7 @@ class RaceViewModel : ViewModel() {
                 _timeToPin.value = formatTime(dPin, vmg)
                 _timeToBoatEnd.value = formatTime(dEnd, vmg)
 
-                if (distLine != null && distLine > 0) {
-                    _timeToLineVmg.value = formatTime(distLine, vmg)
-                } else {
-                    _timeToLineVmg.value = "OUT"
-                }
+                _timeToLineVmg.value = formatTime(distLine, vmg)
 
                 val timeToLineMin = (distLine ?: 0.0) / 1852.0 / vmg * 60.0
                 val remainingSec = _countdownSeconds.value - _safetyOffset.value

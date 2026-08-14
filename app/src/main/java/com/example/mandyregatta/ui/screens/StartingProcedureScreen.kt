@@ -77,6 +77,7 @@ import com.example.mandyregatta.nmea.NmeaData
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.atan2
 import kotlin.random.Random
 import java.util.Locale
 
@@ -98,7 +99,8 @@ private data class SimulationState(
     val targetHeading: Double,
     val baseTwd: Double,
     val baseTws: Double,
-    val targetSog: Double
+    val targetSog: Double,
+    val targetLocation: Location?
 )
 
 private data class SavedWindwardLeeward(
@@ -369,6 +371,86 @@ private fun decimalInput(value: String): String {
     }
 
     return filtered
+}
+
+private fun destinationLocation(
+    source: Location,
+    bearingDegrees: Double,
+    distanceMeters: Double
+): Location {
+    val earthRadius = 6_371_000.0
+    val bearingRadians = Math.toRadians(bearingDegrees)
+    val latitudeRadians = Math.toRadians(source.latitude)
+    val angularDistance = distanceMeters / earthRadius
+
+    val newLatitude = Math.asin(
+        sin(latitudeRadians) * cos(angularDistance) +
+                cos(latitudeRadians) *
+                sin(angularDistance) *
+                cos(bearingRadians)
+    )
+
+    val newLongitude = Math.toRadians(source.longitude) + Math.atan2(
+        sin(bearingRadians) *
+                sin(angularDistance) *
+                cos(latitudeRadians),
+        cos(angularDistance) -
+                sin(latitudeRadians) *
+                sin(newLatitude)
+    )
+
+    return Location(source).apply {
+        latitude = Math.toDegrees(newLatitude)
+        longitude = Math.toDegrees(newLongitude)
+    }
+}
+
+private fun bearingBetween(
+    from: Location,
+    to: Location
+): Double {
+    val lat1 = Math.toRadians(from.latitude)
+    val lat2 = Math.toRadians(to.latitude)
+    val deltaLongitude = Math.toRadians(to.longitude - from.longitude)
+
+    val y = sin(deltaLongitude) * cos(lat2)
+    val x = cos(lat1) * sin(lat2) -
+            sin(lat1) * cos(lat2) * cos(deltaLongitude)
+
+    return normalizeHeading(Math.toDegrees(atan2(y, x))).toDouble()
+}
+
+private fun createRandomTargetNearLine(
+    currentLocation: Location,
+    pin: Location,
+    starboard: Location
+): Location {
+    val lineBearing = bearingBetween(pin, starboard)
+    val lineLength = pin.distanceTo(starboard).toDouble()
+
+    val alongLineDistance = kotlin.random.Random.nextDouble(
+        from = 0.0,
+        until = lineLength.coerceAtLeast(1.0)
+    )
+
+    // Area sotto la linea: 0..50 m.
+    // Valori negativi: piccoli sconfinamenti sopra la linea.
+    val lateralDistance = kotlin.random.Random.nextDouble(
+        from = -10.0,
+        until = 50.0
+    )
+
+    val pointOnLine = destinationLocation(
+        source = pin,
+        bearingDegrees = lineBearing,
+        distanceMeters = alongLineDistance
+    )
+
+    return destinationLocation(
+        source = pointOnLine,
+        bearingDegrees = lineBearing + 90.0,
+        distanceMeters = lateralDistance
+    )
 }
 
 @Composable
@@ -646,15 +728,15 @@ fun StartingProcedureScreen(
                             sin(elapsedSeconds / 7.0) * 3.0
                     ).coerceAtLeast(0.0)
 
-            val nextTargetSog =
-                if (elapsedWholeSeconds > 0 && elapsedWholeSeconds % 5 == 0) {
-                    Random.nextDouble(
-                        from = 0.0,
-                        until = 7.01
-                    )
-                } else {
-                    current.targetSog
-                }
+            val nextTargetSog = if (elapsedWholeSeconds % 5 == 0) {
+                Random.nextDouble(0.0, 7.0)
+            } else {
+                current.targetSog
+            }
+
+            val nextSog = current.sog + (
+                    nextTargetSog - current.sog
+                    ).coerceIn(-0.25, 0.25)
 
             val sogDelta = (
                     nextTargetSog - current.sog
@@ -662,10 +744,6 @@ fun StartingProcedureScreen(
                     minimumValue = -0.25,
                     maximumValue = 0.25
                 )
-
-            val nextSog = (
-                    current.sog + sogDelta
-                    ).coerceIn(0.0, 7.0)
 
             val distanceMeters = nextSog * 0.514444
 
@@ -686,6 +764,77 @@ fun StartingProcedureScreen(
                 targetSog = nextTargetSog
             )
 
+            val pinLocation = raceViewModel.pin.value?.let {
+                Location("pin").apply {
+                    latitude = it.latitude
+                    longitude = it.longitude
+                }
+            }
+
+            val starboardLocation = raceViewModel.boatEnd.value?.let {
+                Location("starboard").apply {
+                    latitude = it.latitude
+                    longitude = it.longitude
+                }
+            }
+
+            if (pinLocation != null && starboardLocation != null) {
+                val lineBearing = bearingBetween(pinLocation, starboardLocation)
+                val lineLength = pinLocation.distanceTo(starboardLocation).toDouble()
+
+                val alongLineDistance = Random.nextDouble(
+                    0.0,
+                    lineLength.coerceAtLeast(1.0)
+                )
+
+                val lateralDistance = Random.nextDouble(-10.0, 50.0)
+
+                val alongPoint = destinationLocation(
+                    source = pinLocation,
+                    bearingDegrees = lineBearing,
+                    distanceMeters = alongLineDistance
+                )
+
+                val targetLocation = if (
+                    current.targetLocation == null ||
+                    elapsedWholeSeconds % 5 == 0
+                ) {
+                    createRandomTargetNearLine(
+                        currentLocation = current.location,
+                        pin = pinLocation,
+                        starboard = starboardLocation
+                    )
+                } else {
+                    current.targetLocation
+                }
+
+                val targetHeading = bearingBetween(
+                    current.location,
+                    targetLocation
+                )
+
+                val headingDifference =
+                    ((targetHeading - current.heading + 540.0) % 360.0) - 180.0
+
+                val nextHeading = normalizeHeading(
+                    current.heading + headingDifference.coerceIn(-8.0, 8.0)
+                ).toDouble()
+
+                val nextLocation = destinationLocation(
+                    source = current.location,
+                    bearingDegrees = nextHeading,
+                    distanceMeters = nextSog * 0.514444
+                )
+
+                simulationState = current.copy(
+                    location = nextLocation,
+                    heading = nextHeading,
+                    cog = nextHeading,
+                    targetHeading = targetHeading,
+                    targetLocation = targetLocation
+                )
+            }
+
             simulationState = nextState
 
             val simulatedTwa = (
@@ -695,12 +844,14 @@ fun StartingProcedureScreen(
             nmeaManager.setSimulatedData(
                 NmeaData(
                     tws = nextTws,
+                    twa = simulatedTwa,
                     twd = nextTwd,
                     sog = nextSog,
                     cog = nextHeading,
                     heading = nextHeading,
                     latitude = nextLocation.latitude,
-                    longitude = nextLocation.longitude
+                    longitude = nextLocation.longitude,
+                    stw = nextSog
                 )
             )
 
@@ -808,14 +959,11 @@ fun StartingProcedureScreen(
                     color = Color.White,
                     fontSize = 10.sp
                 )
+
                 Text(
                     text = "SOG ${
                         nmeaData.sog?.let {
-                            String.format(
-                                Locale.getDefault(),
-                                "%.1f kn",
-                                it
-                            )
+                            String.format(Locale.getDefault(), "%.1f kn", it)
                         } ?: "--"
                     }",
                     color = Color.White,
@@ -1894,7 +2042,8 @@ fun StartingProcedureScreen(
                                 targetHeading = initialHeading,
                                 baseTwd = initialTwd,
                                 baseTws = initialTws,
-                                targetSog = initialSpeed
+                                targetSog = initialSpeed,
+                                targetLocation = null
                             )
 
                             simulationActive = true
