@@ -345,15 +345,20 @@ class RaceViewModel : ViewModel() {
         return 2 * R * atan2(sqrt(a), sqrt(1 - a))
     }
 
-    private fun distancePointToLine(px: Double, py: Double, x1: Double, y1: Double, x2: Double, y2: Double): Double? {
+    private fun distancePointToLine(
+        px: Double,
+        py: Double,
+        x1: Double,
+        y1: Double,
+        x2: Double,
+        y2: Double
+    ): Double {
         val dist1 = haversine(y1, x1, py, px)
         val brgLine = bearing(y1, x1, y2, x2)
         val brgPoint = bearing(y1, x1, py, px)
         val angle = Math.toRadians(abs(brgLine - brgPoint))
-        val perp = dist1 * sin(angle)
-        val proj = dist1 * cos(angle)
-        val lineLen = haversine(y1, x1, y2, x2)
-        return if (proj in -10.0..(lineLen + 10.0)) perp else null
+
+        return dist1 * sin(angle)
     }
 
     private fun projectOnLine(lat: Double, lon: Double, p: GeoPoint, s: GeoPoint): Double {

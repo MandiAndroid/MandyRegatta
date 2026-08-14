@@ -73,6 +73,11 @@ import com.example.mandyregatta.viewmodel.BoatViewModel
 import com.example.mandyregatta.viewmodel.BoatViewModelFactory
 import com.example.mandyregatta.viewmodel.RaceViewModel
 import com.example.mandyregatta.R
+import com.example.mandyregatta.nmea.NmeaData
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 import java.util.Locale
 
 private val IosBlack = Color(0xFF000000)
@@ -90,7 +95,10 @@ private data class SimulationState(
     val sog: Double,
     val cog: Double,
     val heading: Double,
-    val targetHeading: Double
+    val targetHeading: Double,
+    val baseTwd: Double,
+    val baseTws: Double,
+    val targetSog: Double
 )
 
 private data class SavedWindwardLeeward(
@@ -309,6 +317,60 @@ private fun normalizeHeading(value: Double): Int {
     }
 }
 
+private fun moveSimulationLocation(
+    source: Location,
+    bearingDegrees: Double,
+    distanceMeters: Double
+): Location {
+    val earthRadius = 6_371_000.0
+    val bearingRadians = Math.toRadians(bearingDegrees)
+    val latitudeRadians = Math.toRadians(source.latitude)
+    val longitudeRadians = Math.toRadians(source.longitude)
+    val angularDistance = distanceMeters / earthRadius
+
+    val newLatitude = Math.asin(
+        sin(latitudeRadians) * cos(angularDistance) +
+                cos(latitudeRadians) *
+                sin(angularDistance) *
+                cos(bearingRadians)
+    )
+
+    val newLongitude = longitudeRadians + Math.atan2(
+        sin(bearingRadians) * sin(angularDistance) * cos(latitudeRadians),
+        cos(angularDistance) -
+                sin(latitudeRadians) * sin(newLatitude)
+    )
+
+    return Location(source).apply {
+        latitude = Math.toDegrees(newLatitude)
+        longitude = Math.toDegrees(newLongitude)
+        bearing = bearingDegrees.toFloat()
+        speed = (distanceMeters / 1.0).toFloat()
+    }
+}
+private fun integerInput(value: String): String {
+    return value.filter { it.isDigit() }.take(3)
+}
+
+private fun decimalInput(value: String): String {
+    val normalized = value.replace(',', '.')
+    val filtered = buildString {
+        var decimalSeparatorFound = false
+
+        normalized.forEach { character ->
+            when {
+                character.isDigit() -> append(character)
+                character == '.' && !decimalSeparatorFound -> {
+                    append(character)
+                    decimalSeparatorFound = true
+                }
+            }
+        }
+    }
+
+    return filtered
+}
+
 @Composable
 fun StartingProcedureScreen(
     boatId: String,
@@ -393,15 +455,15 @@ fun StartingProcedureScreen(
     }
 
     var simulationTwd by remember {
-        mutableStateOf("")
+        mutableStateOf(TextFieldValue(""))
     }
 
     var simulationTws by remember {
-        mutableStateOf("")
+        mutableStateOf(TextFieldValue(""))
     }
 
     var simulationInitialSpeed by remember {
-        mutableStateOf("")
+        mutableStateOf(TextFieldValue(""))
     }
 
     var showSimulationDialog by remember {
@@ -550,6 +612,102 @@ fun StartingProcedureScreen(
             )
         )
     }
+    LaunchedEffect(simulationActive) {
+        var elapsedSeconds = 0.0
+
+        while (simulationActive) {
+            val current = simulationState ?: break
+
+            val elapsedWholeSeconds = elapsedSeconds.toInt()
+
+            val targetHeading = (
+                    current.targetHeading +
+                            sin(elapsedSeconds / 8.0) * 30.0 +
+                            360.0
+                    ) % 360.0
+
+            val headingDelta =
+                ((targetHeading - current.heading + 540.0) % 360.0) - 180.0
+
+            val nextHeading = (
+                    current.heading +
+                            headingDelta.coerceIn(-6.0, 6.0) +
+                            360.0
+                    ) % 360.0
+
+            val nextTwd = (
+                    current.baseTwd +
+                            sin(elapsedSeconds / 10.0) * 10.0 +
+                            360.0
+                    ) % 360.0
+
+            val nextTws = (
+                    current.baseTws +
+                            sin(elapsedSeconds / 7.0) * 3.0
+                    ).coerceAtLeast(0.0)
+
+            val nextTargetSog =
+                if (elapsedWholeSeconds > 0 && elapsedWholeSeconds % 5 == 0) {
+                    Random.nextDouble(
+                        from = 0.0,
+                        until = 7.01
+                    )
+                } else {
+                    current.targetSog
+                }
+
+            val sogDelta = (
+                    nextTargetSog - current.sog
+                    ).coerceIn(
+                    minimumValue = -0.25,
+                    maximumValue = 0.25
+                )
+
+            val nextSog = (
+                    current.sog + sogDelta
+                    ).coerceIn(0.0, 7.0)
+
+            val distanceMeters = nextSog * 0.514444
+
+            val nextLocation = moveSimulationLocation(
+                source = current.location,
+                bearingDegrees = nextHeading,
+                distanceMeters = distanceMeters
+            )
+
+            val nextState = current.copy(
+                location = nextLocation,
+                twd = nextTwd,
+                tws = nextTws,
+                sog = nextSog,
+                cog = nextHeading,
+                heading = nextHeading,
+                targetHeading = targetHeading,
+                targetSog = nextTargetSog
+            )
+
+            simulationState = nextState
+
+            val simulatedTwa = (
+                    nextTwd - nextHeading + 360.0
+                    ) % 360.0
+
+            nmeaManager.setSimulatedData(
+                NmeaData(
+                    tws = nextTws,
+                    twd = nextTwd,
+                    sog = nextSog,
+                    cog = nextHeading,
+                    heading = nextHeading,
+                    latitude = nextLocation.latitude,
+                    longitude = nextLocation.longitude
+                )
+            )
+
+            elapsedSeconds += 1.0
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
 
     val countdown by raceViewModel.countdownSeconds.collectAsState()
     val elapsedAfterStart by raceViewModel.elapsedAfterStart.collectAsState()
@@ -643,6 +801,19 @@ fun StartingProcedureScreen(
                             String.format(
                                 Locale.getDefault(),
                                 "%.0f°",
+                                it
+                            )
+                        } ?: "--"
+                    }",
+                    color = Color.White,
+                    fontSize = 10.sp
+                )
+                Text(
+                    text = "SOG ${
+                        nmeaData.sog?.let {
+                            String.format(
+                                Locale.getDefault(),
+                                "%.1f kn",
                                 it
                             )
                         } ?: "--"
@@ -990,20 +1161,29 @@ fun StartingProcedureScreen(
                     if (simulationActive) {
                         simulationActive = false
                         simulationState = null
+                        nmeaManager.disconnect()
                     } else {
                         simulationTwd = fairLineTwd
                             ?.let { normalizeHeading(it).toString() }
-                            ?: ""
+                            ?.let {
+                                TextFieldValue(
+                                    text = it,
+                                    selection = TextRange(it.length)
+                                )
+                            }
+                            ?: TextFieldValue("")
 
                         simulationTws = nmeaData.tws
                             ?.let {
-                                String.format(
-                                    Locale.US,
-                                    "%.1f",
-                                    it
+                                String.format(Locale.US, "%.1f", it)
+                            }
+                            ?.let {
+                                TextFieldValue(
+                                    text = it,
+                                    selection = TextRange(it.length)
                                 )
                             }
-                            ?: ""
+                            ?: TextFieldValue("")
 
                         showSimulationDialog = true
                     }
@@ -1582,22 +1762,31 @@ fun StartingProcedureScreen(
                 ) {
                     OutlinedTextField(
                         value = simulationTwd,
-                        onValueChange = {
-                            simulationTwd = it
+                        onValueChange = { newValue ->
+                            val filtered = integerInput(newValue.text)
+                            simulationTwd = newValue.copy(
+                                text = filtered,
+                                selection = TextRange(filtered.length)
+                            )
                         },
                         label = {
-                            Text(
-                                text = "TWD iniziale [°]",
-                                fontSize = 10.sp
-                            )
+                            Text("TWD iniziale [°]", fontSize = 10.sp)
                         },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(57.dp),
-                        textStyle = LocalTextStyle.current.copy(
-                            fontSize = 12.sp
-                        ),
+                            .height(57.dp)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    simulationTwd = simulationTwd.copy(
+                                        selection = TextRange(
+                                            0,
+                                            simulationTwd.text.length
+                                        )
+                                    )
+                                }
+                            },
+                        textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number
                         )
@@ -1605,22 +1794,31 @@ fun StartingProcedureScreen(
 
                     OutlinedTextField(
                         value = simulationTws,
-                        onValueChange = {
-                            simulationTws = it
+                        onValueChange = { newValue ->
+                            val filtered = decimalInput(newValue.text)
+                            simulationTws = newValue.copy(
+                                text = filtered,
+                                selection = TextRange(filtered.length)
+                            )
                         },
                         label = {
-                            Text(
-                                text = "TWS iniziale [kn]",
-                                fontSize = 10.sp
-                            )
+                            Text("TWS iniziale [kn]", fontSize = 10.sp)
                         },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(57.dp),
-                        textStyle = LocalTextStyle.current.copy(
-                            fontSize = 12.sp
-                        ),
+                            .height(57.dp)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    simulationTws = simulationTws.copy(
+                                        selection = TextRange(
+                                            0,
+                                            simulationTws.text.length
+                                        )
+                                    )
+                                }
+                            },
+                        textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Decimal
                         )
@@ -1628,22 +1826,31 @@ fun StartingProcedureScreen(
 
                     OutlinedTextField(
                         value = simulationInitialSpeed,
-                        onValueChange = {
-                            simulationInitialSpeed = it
+                        onValueChange = { newValue ->
+                            val filtered = decimalInput(newValue.text)
+                            simulationInitialSpeed = newValue.copy(
+                                text = filtered,
+                                selection = TextRange(filtered.length)
+                            )
                         },
                         label = {
-                            Text(
-                                text = "Velocità iniziale [kn]",
-                                fontSize = 10.sp
-                            )
+                            Text("Velocità iniziale [kn]", fontSize = 10.sp)
                         },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(57.dp),
-                        textStyle = LocalTextStyle.current.copy(
-                            fontSize = 12.sp
-                        ),
+                            .height(57.dp)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    simulationInitialSpeed = simulationInitialSpeed.copy(
+                                        selection = TextRange(
+                                            0,
+                                            simulationInitialSpeed.text.length
+                                        )
+                                    )
+                                }
+                            },
+                        textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Decimal
                         )
@@ -1653,7 +1860,46 @@ fun StartingProcedureScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showSimulationDialog = false
+                        val initialTwd = parseDecimal(simulationTwd.text)
+                            ?.let { ((it % 360.0) + 360.0) % 360.0 }
+
+                        val initialTws = parseDecimal(simulationTws.text)
+                        val initialSpeed = parseDecimal(simulationInitialSpeed.text)
+                        val currentLocation = gpsLocation
+
+                        if (
+                            currentLocation != null &&
+                            initialTwd != null &&
+                            initialTws != null &&
+                            initialSpeed != null &&
+                            initialTws >= 0.0 &&
+                            initialSpeed >= 0.0
+                        ) {
+                            val initialHeading = nmeaData.heading
+                                ?: currentLocation
+                                    .takeIf { it.hasBearing() }
+                                    ?.bearing
+                                    ?.toDouble()
+                                ?: initialTwd
+
+                            val simulatedLocation = Location(currentLocation)
+
+                            simulationState = SimulationState(
+                                location = simulatedLocation,
+                                twd = initialTwd,
+                                tws = initialTws,
+                                sog = initialSpeed,
+                                cog = initialHeading,
+                                heading = initialHeading,
+                                targetHeading = initialHeading,
+                                baseTwd = initialTwd,
+                                baseTws = initialTws,
+                                targetSog = initialSpeed
+                            )
+
+                            simulationActive = true
+                            showSimulationDialog = false
+                        }
                     }
                 ) {
                     Text("Avvia")
