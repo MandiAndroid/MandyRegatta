@@ -490,7 +490,7 @@ private fun clampSimulationLocation(
         starboard = starboard
     )
 
-    val clampedDistance = signedDistance.coerceIn(-10.0, 50.0)
+    val clampedDistance = signedDistance.coerceIn(0.0, 100.0)
 
     if (signedDistance == clampedDistance) {
         return location
@@ -656,6 +656,9 @@ fun StartingProcedureScreen(
         mutableStateOf<SimulationState?>(null)
     }
 
+    var simulationOriginalPin by remember {
+        mutableStateOf<GeoPoint?>(null)
+    }
     var simulationTwd by remember {
         mutableStateOf(TextFieldValue(""))
     }
@@ -1520,6 +1523,11 @@ fun StartingProcedureScreen(
                         simulationActive = false
                         simulationState = null
                         nmeaManager.disconnect()
+
+                        simulationOriginalPin?.let { originalPin ->
+                            raceViewModel.updatePin(originalPin)
+                            simulationOriginalPin = null
+                        }
                     } else {
                         simulationTwd = fairLineTwd
                             ?.let { normalizeHeading(it).toString() }
@@ -2255,6 +2263,46 @@ fun StartingProcedureScreen(
                                 targetSog = initialSpeed,
                                 targetLocation = null
                             )
+
+                            val currentPin = raceViewModel.pin.value
+                            val currentStarboard = raceViewModel.boatEnd.value
+
+                            if (
+                                currentPin != null &&
+                                currentStarboard != null
+                            ) {
+                                val pinLocation = Location("simulation-pin").apply {
+                                    latitude = currentPin.latitude
+                                    longitude = currentPin.longitude
+                                }
+
+                                val starboardLocation = Location("simulation-starboard").apply {
+                                    latitude = currentStarboard.latitude
+                                    longitude = currentStarboard.longitude
+                                }
+
+                                if (pinLocation.distanceTo(starboardLocation) < 20f) {
+                                    val lineBearing = bearingBetween(
+                                        pinLocation,
+                                        starboardLocation
+                                    )
+
+                                    val extendedPin = destinationLocation(
+                                        source = pinLocation,
+                                        bearingDegrees = lineBearing + 180.0,
+                                        distanceMeters = 100.0
+                                    )
+
+                                    simulationOriginalPin = currentPin
+
+                                    raceViewModel.updatePin(
+                                        GeoPoint(
+                                            extendedPin.latitude,
+                                            extendedPin.longitude
+                                        )
+                                    )
+                                }
+                            }
 
                             simulationActive = true
                             showSimulationDialog = false

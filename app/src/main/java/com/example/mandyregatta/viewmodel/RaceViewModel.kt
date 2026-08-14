@@ -244,11 +244,14 @@ class RaceViewModel : ViewModel() {
         val mark = _mark.value
         val boat = _selectedBoat.value
 
-        println(
-            "TTB DEBUG boat=${_selectedBoat.value?.name}, " +
-                    "tws=${nmea.tws}, twd=${nmea.twd}, " +
-                    "lat=${nmea.latitude}, lon=${nmea.longitude}"
-        )
+//        println(
+//            println(
+//                "TTB DEBUG boat=${_selectedBoat.value?.name}, " +
+//                        "tws=${nmea.tws}, twd=${nmea.twd}, " +
+//                        "lat=${nmea.latitude}, lon=${nmea.longitude}, " +
+//                        "pin=$_pin, boatEnd=$_boatEnd"
+//            )
+//        )
         if (pin != null && boatEnd != null && nmea.latitude != null && nmea.longitude != null) {
             val distLine = distancePointToLine(
                 nmea.latitude, nmea.longitude,
@@ -305,20 +308,40 @@ class RaceViewModel : ViewModel() {
             }
 
             if (boat != null && nmea.tws != null) {
-                val optimalTwa = findOptimalTwa(boat, nmea.tws)
-                val polarSpeed = getPolarSpeed(boat, nmea.tws, optimalTwa)
-                val vmg = polarSpeed * cos(Math.toRadians(optimalTwa))
+                val upwindPolarPoint = boat.polarData
+                    .filter {
+                        abs(it.tws - nmea.tws) < 2.0 &&
+                                it.twa in 0.0..90.0
+                    }
+                    .maxByOrNull {
+                        it.speed * cos(Math.toRadians(it.twa))
+                    }
+
+                val optimalTwa = upwindPolarPoint?.twa ?: 45.0
+                val polarSpeed = upwindPolarPoint?.speed
+                    ?: getPolarSpeed(boat, nmea.tws, optimalTwa)
+
+                val vmg = (
+                        polarSpeed * cos(Math.toRadians(optimalTwa))
+                        ).coerceAtLeast(0.1)
                 var leftLaylineDistance: Double? = null
                 var rightLaylineDistance: Double? = null
 
                 _timeToPin.value = formatTime(dPin, vmg)
                 _timeToBoatEnd.value = formatTime(dEnd, vmg)
-
                 _timeToLineVmg.value = formatTime(distLine, vmg)
+
+//                println(
+//                    "TTB VALUES pin=${_timeToPin.value}, " +
+//                            "line=${_timeToLineVmg.value}, " +
+//                            "starboard=${_timeToBoatEnd.value}, " +
+//                            "vmg=$vmg"
+//                )
 
                 val windDirection = nmea.twd
                 if (windDirection != null) {
-                    val upwindDirection = windDirection
+                    val upwindDirection =
+                        normalizeHeading(windDirection + 180.0)
 
                     val leftLaylineBearing =
                         normalizeHeading(upwindDirection + optimalTwa)
@@ -340,6 +363,16 @@ class RaceViewModel : ViewModel() {
                         bearingDegrees = rightLaylineBearing
                     )
 
+//                    println(
+//                        "LAYLINE DEBUG " +
+//                                "twd=$windDirection " +
+//                                "twa=$optimalTwa " +
+//                                "leftBearing=$leftLaylineBearing " +
+//                                "rightBearing=$rightLaylineBearing " +
+//                                "leftDistance=$leftLaylineDistance " +
+//                                "rightDistance=$rightLaylineDistance"
+//                    )
+
                     _timeToLeftLayline.value = leftLaylineDistance?.let {
                         formatTime(it, vmg)
                     } ?: "OUT"
@@ -351,6 +384,24 @@ class RaceViewModel : ViewModel() {
                     _timeToLeftLayline.value = null
                     _timeToRightLayline.value = null
                 }
+
+                val nearLineDistance = distLine
+                    .takeIf { abs(it) <= 100.0 }
+
+                if (nearLineDistance != null) {
+                    leftLaylineDistance =
+                        leftLaylineDistance ?: nearLineDistance
+
+                    rightLaylineDistance =
+                        rightLaylineDistance ?: nearLineDistance
+
+                    _timeToLeftLayline.value =
+                        _timeToLeftLayline.value ?: formatTime(nearLineDistance, vmg)
+
+                    _timeToRightLayline.value =
+                        _timeToRightLayline.value ?: formatTime(nearLineDistance, vmg)
+                }
+
                 _timeToBurnPin.value =
                     calculateTimeToBurn(dPin, vmg)
 
@@ -460,19 +511,39 @@ class RaceViewModel : ViewModel() {
     }
 
     private fun distancePointToLine(
-        px: Double,
-        py: Double,
-        x1: Double,
-        y1: Double,
-        x2: Double,
-        y2: Double
+        latitude: Double,
+        longitude: Double,
+        pinLatitude: Double,
+        pinLongitude: Double,
+        starboardLatitude: Double,
+        starboardLongitude: Double
     ): Double {
-        val dist1 = haversine(y1, x1, py, px)
-        val brgLine = bearing(y1, x1, y2, x2)
-        val brgPoint = bearing(y1, x1, py, px)
-        val angle = Math.toRadians(abs(brgLine - brgPoint))
+        val distanceFromPin = haversine(
+            latitude,
+            longitude,
+            pinLatitude,
+            pinLongitude
+        )
 
-        return dist1 * sin(angle)
+        val lineBearing = bearing(
+            pinLatitude,
+            pinLongitude,
+            starboardLatitude,
+            starboardLongitude
+        )
+
+        val bearingFromPin = bearing(
+            pinLatitude,
+            pinLongitude,
+            latitude,
+            longitude
+        )
+
+        val angle = Math.toRadians(
+            normalizeAngleDifference(bearingFromPin - lineBearing)
+        )
+
+        return distanceFromPin * sin(angle)
     }
 
     private fun projectOnLine(lat: Double, lon: Double, p: GeoPoint, s: GeoPoint): Double {
@@ -525,16 +596,27 @@ class RaceViewModel : ViewModel() {
             (pinEast * lineNorth - pinNorth * lineEast) / denominator
 
         val linePosition =
-            (pinNorth * directionEast - pinEast * directionNorth) / denominator
+            (pinEast * directionNorth - pinNorth * directionEast) / denominator
 
-        return if (
-            distanceAlongBearing >= 0.0 &&
-            linePosition in 0.0..1.0
-        ) {
-            distanceAlongBearing
-        } else {
-            null
+        if (distanceAlongBearing < 0.0) {
+//            println(
+//                "LAYLINE OUT: rotta opposta " +
+//                        "distance=$distanceAlongBearing " +
+//                        "position=$linePosition"
+//            )
+            return null
         }
+
+        if (linePosition !in 0.0..1.0) {
+//            println(
+//                "LAYLINE OUT: fuori segmento " +
+//                        "distance=$distanceAlongBearing " +
+//                        "position=$linePosition"
+//            )
+            return null
+        }
+
+        return distanceAlongBearing
     }
     private fun bearing(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val dLon = Math.toRadians(lon2 - lon1)
