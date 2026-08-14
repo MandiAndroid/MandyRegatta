@@ -418,21 +418,18 @@ private fun bearingBetween(
 }
 
 private fun createRandomTargetNearLine(
-    currentLocation: Location,
     pin: Location,
     starboard: Location
 ): Location {
     val lineBearing = bearingBetween(pin, starboard)
     val lineLength = pin.distanceTo(starboard).toDouble()
 
-    val alongLineDistance = kotlin.random.Random.nextDouble(
+    val alongLineDistance = Random.nextDouble(
         from = 0.0,
         until = lineLength.coerceAtLeast(1.0)
     )
 
-    // Area sotto la linea: 0..50 m.
-    // Valori negativi: piccoli sconfinamenti sopra la linea.
-    val lateralDistance = kotlin.random.Random.nextDouble(
+    val lateralDistance = Random.nextDouble(
         from = -10.0,
         until = 45.0
     )
@@ -449,6 +446,7 @@ private fun createRandomTargetNearLine(
         distanceMeters = lateralDistance
     )
 }
+
 private fun distanceFromLine(
     location: Location,
     pin: Location,
@@ -840,17 +838,20 @@ fun StartingProcedureScreen(
                 }
             }
 
-            val targetLocation = if (
-                current.targetLocation == null ||
-                elapsedWholeSeconds % 5 == 0
-            ) {
-                createRandomTargetNearLine(
-                    currentLocation = current.location,
-                    pin = pinLocation,
-                    starboard = starboardLocation
-                )
-            } else {
-                current.targetLocation
+            val targetLocation = pinLocation?.let { pin ->
+                starboardLocation?.let { starboard ->
+                    if (
+                        current.targetLocation == null ||
+                        elapsedWholeSeconds % 5 == 0
+                    ) {
+                        createRandomTargetNearLine(
+                            pin = pin,
+                            starboard = starboard
+                        )
+                    } else {
+                        current.targetLocation
+                    }
+                }
             }
 
             val constrainedLocation =
@@ -893,10 +894,12 @@ fun StartingProcedureScreen(
                     distanceMeters = alongLineDistance
                 )
 
-                val targetHeading = bearingBetween(
-                    current.location,
-                    targetLocation
-                )
+                val targetHeading = targetLocation?.let { target ->
+                    bearingBetween(
+                        current.location,
+                        target
+                    )
+                } ?: current.heading
 
                 val currentDistanceFromLine =
                     if (pinLocation != null && starboardLocation != null) {
