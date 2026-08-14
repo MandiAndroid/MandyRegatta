@@ -467,6 +467,65 @@ private fun distanceFromLine(
     )
 }
 
+private fun signedDistanceFromLine(
+    location: Location,
+    pin: Location,
+    starboard: Location
+): Double {
+    val distanceFromPin = pin.distanceTo(location).toDouble()
+    val lineBearing = bearingBetween(pin, starboard)
+    val bearingToLocation = bearingBetween(pin, location)
+    val angle = Math.toRadians(bearingToLocation - lineBearing)
+
+    return distanceFromPin * sin(angle)
+}
+
+private fun clampSimulationLocation(
+    location: Location,
+    pin: Location,
+    starboard: Location
+): Location {
+    val signedDistance = signedDistanceFromLine(
+        location = location,
+        pin = pin,
+        starboard = starboard
+    )
+
+    val clampedDistance = signedDistance.coerceIn(-10.0, 50.0)
+
+    if (signedDistance == clampedDistance) {
+        return location
+    }
+
+    val lineBearing = bearingBetween(pin, starboard)
+    val distanceFromPin = pin.distanceTo(location).toDouble()
+    val bearingToLocation = bearingBetween(pin, location)
+    val angle = Math.toRadians(bearingToLocation - lineBearing)
+
+    val lineLength = pin.distanceTo(starboard).toDouble()
+    val alongLineDistance = (
+            distanceFromPin * cos(angle)
+            ).coerceIn(0.0, lineLength)
+
+    val pointOnLine = destinationLocation(
+        source = pin,
+        bearingDegrees = lineBearing,
+        distanceMeters = alongLineDistance
+    )
+
+    val sideBearing = if (clampedDistance < 0.0) {
+        lineBearing - 90.0
+    } else {
+        lineBearing + 90.0
+    }
+
+    return destinationLocation(
+        source = pointOnLine,
+        bearingDegrees = sideBearing,
+        distanceMeters = abs(clampedDistance)
+    )
+}
+
 @Composable
 fun StartingProcedureScreen(
     boatId: String,
@@ -767,16 +826,12 @@ fun StartingProcedureScreen(
                 distanceMeters = distanceMeters
             )
 
-            val nextState = current.copy(
-                location = nextLocation,
-                twd = nextTwd,
-                tws = nextTws,
-                sog = nextSog,
-                cog = nextHeading,
-                heading = nextHeading,
-                targetHeading = targetHeading,
-                targetSog = nextTargetSog
-            )
+            val starboardLocation = raceViewModel.boatEnd.value?.let {
+                Location("starboard").apply {
+                    latitude = it.latitude
+                    longitude = it.longitude
+                }
+            }
 
             val pinLocation = raceViewModel.pin.value?.let {
                 Location("pin").apply {
@@ -785,12 +840,41 @@ fun StartingProcedureScreen(
                 }
             }
 
-            val starboardLocation = raceViewModel.boatEnd.value?.let {
-                Location("starboard").apply {
-                    latitude = it.latitude
-                    longitude = it.longitude
-                }
+            val targetLocation = if (
+                current.targetLocation == null ||
+                elapsedWholeSeconds % 5 == 0
+            ) {
+                createRandomTargetNearLine(
+                    currentLocation = current.location,
+                    pin = pinLocation,
+                    starboard = starboardLocation
+                )
+            } else {
+                current.targetLocation
             }
+
+            val constrainedLocation =
+                if (pinLocation != null && starboardLocation != null) {
+                    clampSimulationLocation(
+                        location = nextLocation,
+                        pin = pinLocation,
+                        starboard = starboardLocation
+                    )
+                } else {
+                    nextLocation
+                }
+
+            val nextState = current.copy(
+                location = constrainedLocation,
+                twd = nextTwd,
+                tws = nextTws,
+                sog = nextSog,
+                cog = nextHeading,
+                heading = nextHeading,
+                targetHeading = targetHeading,
+                targetSog = nextTargetSog,
+                targetLocation = targetLocation
+            )
 
             if (pinLocation != null && starboardLocation != null) {
                 val lineBearing = bearingBetween(pinLocation, starboardLocation)
@@ -808,19 +892,6 @@ fun StartingProcedureScreen(
                     bearingDegrees = lineBearing,
                     distanceMeters = alongLineDistance
                 )
-
-                val targetLocation = if (
-                    current.targetLocation == null ||
-                    elapsedWholeSeconds % 5 == 0
-                ) {
-                    createRandomTargetNearLine(
-                        currentLocation = current.location,
-                        pin = pinLocation,
-                        starboard = starboardLocation
-                    )
-                } else {
-                    current.targetLocation
-                }
 
                 val targetHeading = bearingBetween(
                     current.location,
@@ -877,13 +948,12 @@ fun StartingProcedureScreen(
             nmeaManager.setSimulatedData(
                 NmeaData(
                     tws = nextTws,
-                    twa = simulatedTwa,
                     twd = nextTwd,
                     sog = nextSog,
                     cog = nextHeading,
                     heading = nextHeading,
-                    latitude = nextLocation.latitude,
-                    longitude = nextLocation.longitude,
+                    latitude = constrainedLocation.latitude,
+                    longitude = constrainedLocation.longitude,
                     stw = nextSog
                 )
             )
