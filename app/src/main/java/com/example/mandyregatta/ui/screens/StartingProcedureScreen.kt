@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -521,6 +522,54 @@ private fun clampSimulationLocation(
         source = pointOnLine,
         bearingDegrees = sideBearing,
         distanceMeters = abs(clampedDistance)
+    )
+}
+
+private fun normalizeAngle(value: Double): Float {
+    var normalized = value % 360.0
+
+    if (normalized > 180.0) {
+        normalized -= 360.0
+    }
+
+    if (normalized < -180.0) {
+        normalized += 360.0
+    }
+
+    return normalized.toFloat()
+}
+
+private fun currentBearing(
+    sog: Double?,
+    cog: Double?,
+    stw: Double?,
+    heading: Double?
+): Pair<Double, Double>? {
+    if (sog == null || cog == null || stw == null || heading == null) {
+        return null
+    }
+
+    val groundEast = sog * sin(Math.toRadians(cog))
+    val groundNorth = sog * cos(Math.toRadians(cog))
+
+    val boatEast = stw * sin(Math.toRadians(heading))
+    val boatNorth = stw * cos(Math.toRadians(heading))
+
+    val currentEast = groundEast - boatEast
+    val currentNorth = groundNorth - boatNorth
+    val currentSpeed = hypot(currentEast, currentNorth)
+
+    if (currentSpeed < 0.1) {
+        return null
+    }
+
+    val bearing = Math.toDegrees(
+        atan2(currentEast, currentNorth)
+    )
+
+    return Pair(
+        normalizeAngle(bearing.toDouble()).toDouble(),
+        currentSpeed
     )
 }
 
@@ -1022,6 +1071,25 @@ fun StartingProcedureScreen(
     val pin by raceViewModel.pin.collectAsState()
     val starboard by raceViewModel.boatEnd.collectAsState()
 
+    val realCurrent = currentBearing(
+        sog = nmeaData.sog,
+        cog = nmeaData.cog,
+        stw = nmeaData.stw,
+        heading = nmeaData.heading
+    )
+
+    val twdValue = nmeaData.twd
+    val fairLineTwdValue = fairLineTwd
+
+    val windRotation = if (twdValue != null && fairLineTwdValue != null) {
+        normalizeAngle(twdValue - fairLineTwdValue)
+    } else {
+        0f
+    }
+
+
+    val currentBearingValue = realCurrent?.first
+    val currentSpeedValue = realCurrent?.second
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1074,16 +1142,34 @@ fun StartingProcedureScreen(
                 color = Color.White,
                 fontSize = 25.sp,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(45.dp)
+                modifier = Modifier
+                    .width(45.dp)
+                    .graphicsLayer {
+                        rotationZ = windRotation + 180f
+                    }
             )
 
-            Text(
-                text = "↑",
-                color = IosBlue,
-                fontSize = 25.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.width(45.dp)
-            )
+            if (currentBearingValue != null) {
+                val currentRotation = normalizeAngle(
+                    currentBearingValue - (fairLineTwd ?: currentBearingValue)
+                )
+
+                Text(
+                    text = "↑",
+                    color = IosBlue,
+                    fontSize = 25.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .width(45.dp)
+                        .graphicsLayer {
+                            rotationZ = currentRotation
+                        }
+                )
+            } else {
+                Spacer(
+                    modifier = Modifier.width(45.dp)
+                )
+            }
 
             Column(
                 modifier = Modifier.weight(1f),
