@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.*
+import java.util.Locale
 
 class RaceViewModel : ViewModel() {
 
@@ -305,14 +306,33 @@ class RaceViewModel : ViewModel() {
         }
     }
 
-    private fun formatTime(distanceMeters: Double, vmgKnots: Double): String {
-        if (vmgKnots <= 0.1) return "-:-"
+    private fun formatTime(
+        distanceMeters: Double,
+        vmgKnots: Double
+    ): String {
+        if (vmgKnots <= 0.1) {
+            return "-:-"
+        }
+
         val hours = (distanceMeters / 1852.0) / vmgKnots
-        if (hours.isInfinite() || hours.isNaN()) return "-:-"
-        val totalMinutes = hours * 60.0
-        val min = totalMinutes.toInt()
-        val sec = ((totalMinutes - min) * 60.0).toInt()
-        return String.format("%d:%02d", min, sec)
+
+        if (hours.isInfinite() || hours.isNaN()) {
+            return "-:-"
+        }
+
+        val totalSeconds = (hours * 3600.0)
+            .roundToInt()
+            .coerceAtLeast(0)
+
+        val minutes = totalSeconds / 60
+        val seconds = totalSeconds % 60
+
+        return String.format(
+            Locale.getDefault(),
+            "%d:%02d",
+            minutes,
+            seconds
+        )
     }
 
     private fun getPolarSpeed(boat: Boat, tws: Double, twa: Double): Double {

@@ -74,10 +74,7 @@ import com.example.mandyregatta.viewmodel.BoatViewModelFactory
 import com.example.mandyregatta.viewmodel.RaceViewModel
 import com.example.mandyregatta.R
 import com.example.mandyregatta.nmea.NmeaData
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.atan2
+import kotlin.math.*
 import kotlin.random.Random
 import java.util.Locale
 
@@ -437,7 +434,7 @@ private fun createRandomTargetNearLine(
     // Valori negativi: piccoli sconfinamenti sopra la linea.
     val lateralDistance = kotlin.random.Random.nextDouble(
         from = -10.0,
-        until = 50.0
+        until = 45.0
     )
 
     val pointOnLine = destinationLocation(
@@ -450,6 +447,23 @@ private fun createRandomTargetNearLine(
         source = pointOnLine,
         bearingDegrees = lineBearing + 90.0,
         distanceMeters = lateralDistance
+    )
+}
+private fun distanceFromLine(
+    location: Location,
+    pin: Location,
+    starboard: Location
+): Double {
+    val distanceFromPin = pin.distanceTo(location).toDouble()
+    val lineBearing = bearingBetween(pin, starboard)
+    val bearingToLocation = bearingBetween(pin, location)
+
+    val angle = Math.toRadians(
+        bearingToLocation - lineBearing
+    )
+
+    return abs(
+        distanceFromPin * sin(angle)
     )
 }
 
@@ -813,11 +827,30 @@ fun StartingProcedureScreen(
                     targetLocation
                 )
 
+                val currentDistanceFromLine =
+                    if (pinLocation != null && starboardLocation != null) {
+                        distanceFromLine(
+                            current.location,
+                            pinLocation,
+                            starboardLocation
+                        )
+                    } else {
+                        0.0
+                    }
+
                 val headingDifference =
                     ((targetHeading - current.heading + 540.0) % 360.0) - 180.0
 
+                val headingStep = if (currentDistanceFromLine >= 45.0) {
+                    // Correzione immediata verso il target quando si raggiunge il bordo.
+                    headingDifference.coerceIn(-25.0, 25.0)
+                } else {
+                    // Movimento normalmente graduale.
+                    headingDifference.coerceIn(-8.0, 8.0)
+                }
+
                 val nextHeading = normalizeHeading(
-                    current.heading + headingDifference.coerceIn(-8.0, 8.0)
+                    current.heading + headingStep
                 ).toDouble()
 
                 val nextLocation = destinationLocation(
@@ -925,12 +958,13 @@ fun StartingProcedureScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp),
+                .height(48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
 
             Column(
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = "TWS ${
@@ -943,7 +977,7 @@ fun StartingProcedureScreen(
                         } ?: "--"
                     }",
                     color = Color.White,
-                    fontSize = 12.sp
+                    fontSize = 10.sp
                 )
 
                 Text(
@@ -960,15 +994,6 @@ fun StartingProcedureScreen(
                     fontSize = 10.sp
                 )
 
-                Text(
-                    text = "SOG ${
-                        nmeaData.sog?.let {
-                            String.format(Locale.getDefault(), "%.1f kn", it)
-                        } ?: "--"
-                    }",
-                    color = Color.White,
-                    fontSize = 10.sp
-                )
             }
 
             Text(
@@ -987,21 +1012,41 @@ fun StartingProcedureScreen(
                 modifier = Modifier.width(45.dp)
             )
 
-            Text(
-                text = "FL TWD ${
-                    fairLineTwd?.let {
-                        String.format(
-                            Locale.getDefault(),
-                            "%.0f°",
-                            it
-                        )
-                    } ?: "--"
-                }",
-                color = Color.White,
-                fontSize = 12.sp,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "SOG ${
+                        nmeaData.sog?.let {
+                            String.format(
+                                Locale.getDefault(),
+                                "%.1f kn",
+                                it
+                            )
+                        } ?: "--"
+                    }",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.End
+                )
+
+                Text(
+                    text = "FL TWD ${
+                        fairLineTwd?.let {
+                            String.format(
+                                Locale.getDefault(),
+                                "%.0f°",
+                                it
+                            )
+                        } ?: "--"
+                    }",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.End
+                )
+            }
         }
 
         Row(
@@ -2277,14 +2322,15 @@ private fun formatSeconds(value: Double?): String {
         return "--:--"
     }
 
-    val total = (value * 60.0)
-        .toInt()
-        .coerceAtLeast(0)
+    val totalSeconds = kotlin.math.round(value * 60.0).toInt()
+    val sign = if (totalSeconds < 0) "-" else ""
+    val absoluteSeconds = kotlin.math.abs(totalSeconds)
 
     return String.format(
         Locale.getDefault(),
-        "%d:%02d",
-        total / 60,
-        total % 60
+        "%s%d:%02d",
+        sign,
+        absoluteSeconds / 60,
+        absoluteSeconds % 60
     )
 }
