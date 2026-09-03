@@ -33,6 +33,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -94,8 +95,8 @@ private data class SimulationState(
     val baseTwd: Double,
     val baseTws: Double,
     val targetSog: Double,
-    val targetLocation: Location?
-)
+    val targetLocation: Location?,
+    val useManualBoatSpeed: Boolean)
 
 private data class SavedWindwardLeeward(
     val bearing: Double?,
@@ -667,6 +668,10 @@ fun StartingProcedureScreen(
         mutableStateOf(TextFieldValue(""))
     }
 
+    var useManualBoatSpeed by remember {
+        mutableStateOf(false)
+    }
+
     var showSimulationDialog by remember {
         mutableStateOf(false)
     }
@@ -821,12 +826,15 @@ fun StartingProcedureScreen(
 
             val elapsedWholeSeconds = elapsedSeconds.toInt()
 
-            val targetHeading = (
-                    current.targetHeading +
-                            sin(elapsedSeconds / 8.0) * 30.0 +
-                            360.0
-                    ) % 360.0
-
+            val targetHeading = if (current.useManualBoatSpeed) {
+                (
+                        current.targetHeading +
+                                sin(elapsedSeconds / 8.0) * 30.0 +
+                                360.0
+                        ) % 360.0
+            } else {
+                current.heading
+            }
             val headingDelta =
                 ((targetHeading - current.heading + 540.0) % 360.0) - 180.0
 
@@ -2186,6 +2194,20 @@ fun StartingProcedureScreen(
                         )
                     )
 
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = useManualBoatSpeed,
+                            onCheckedChange = { useManualBoatSpeed = it }
+                        )
+
+                        Text(
+                            text = "Usa velocità barca manuale",
+                            fontSize = 11.sp
+                        )
+                    }
+
                     OutlinedTextField(
                         value = simulationInitialSpeed,
                         onValueChange = { newValue ->
@@ -2195,8 +2217,9 @@ fun StartingProcedureScreen(
                                 selection = TextRange(filtered.length)
                             )
                         },
+                        enabled = useManualBoatSpeed,
                         label = {
-                            Text("Velocità iniziale [kn]", fontSize = 10.sp)
+                            Text("Velocità barca [kn]", fontSize = 10.sp)
                         },
                         singleLine = true,
                         modifier = Modifier
@@ -2226,8 +2249,21 @@ fun StartingProcedureScreen(
                             ?.let { ((it % 360.0) + 360.0) % 360.0 }
 
                         val initialTws = parseDecimal(simulationTws.text)
-                        val initialSpeed = parseDecimal(simulationInitialSpeed.text)
+
                         val currentLocation = gpsLocation
+
+                        val realBoatSpeed = nmeaData.sog
+                            ?: currentLocation
+                                ?.takeIf { it.hasSpeed() }
+                                ?.speed
+                                ?.toDouble()
+                            ?: 0.0
+
+                        val initialSpeed = if (useManualBoatSpeed) {
+                            parseDecimal(simulationInitialSpeed.text)
+                        } else {
+                            realBoatSpeed
+                        }
 
                         if (
                             currentLocation != null &&
@@ -2237,7 +2273,8 @@ fun StartingProcedureScreen(
                             initialTws >= 0.0 &&
                             initialSpeed >= 0.0
                         ) {
-                            val initialHeading = nmeaData.heading
+                            val initialHeading = nmeaData.cog
+                                ?: nmeaData.heading
                                 ?: currentLocation
                                     .takeIf { it.hasBearing() }
                                     ?.bearing
@@ -2257,7 +2294,8 @@ fun StartingProcedureScreen(
                                 baseTwd = initialTwd,
                                 baseTws = initialTws,
                                 targetSog = initialSpeed,
-                                targetLocation = null
+                                targetLocation = null,
+                                useManualBoatSpeed = useManualBoatSpeed
                             )
 
                             val currentPin = raceViewModel.pin.value
