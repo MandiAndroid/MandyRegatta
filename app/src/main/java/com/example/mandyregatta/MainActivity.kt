@@ -13,8 +13,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.mandyregatta.ui.screens.BoatListScreen
+import com.example.mandyregatta.ui.screens.HomeScreen
 import com.example.mandyregatta.ui.screens.PolarEditScreen
 import com.example.mandyregatta.ui.screens.RaceScreen
+import com.example.mandyregatta.ui.screens.RouteRoutingScreen
 import com.example.mandyregatta.ui.screens.StartLineSetupScreen
 import com.example.mandyregatta.ui.screens.StartingProcedureScreen
 import com.example.mandyregatta.ui.theme.MandyRegattaTheme
@@ -36,8 +38,27 @@ class MainActivity : ComponentActivity() {
 
                     NavHost(
                         navController = navController,
-                        startDestination = "boat_list"
+                        startDestination = "home"
                     ) {
+                        composable("home") {
+                            HomeScreen(
+                                onNavigateToStartingProcedure = {
+                                    navController.navigate("boat_list")
+                                },
+                                onNavigateToRouteRouting = {
+                                    navController.navigate("route_routing")
+                                }
+                            )
+                        }
+
+                        composable("route_routing") {
+                            RouteRoutingScreen(
+                                onBack = {
+                                    navController.popBackStack()
+                                }
+                            )
+                        }
+
                         composable("boat_list") {
                             BoatListScreen(
                                 onNavigateToPolarEdit = { boatId ->
