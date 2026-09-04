@@ -4,6 +4,8 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import java.util.Locale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
@@ -38,7 +40,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import android.app.Application
+import android.widget.Toast
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
 import com.example.mandyregatta.data.location.GpsManager
+import com.example.mandyregatta.data.routing.RoutingEngine
+import com.example.mandyregatta.data.routing.WeatherService
+import com.example.mandyregatta.viewmodel.BoatViewModel
+import com.example.mandyregatta.viewmodel.BoatViewModelFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
@@ -46,6 +60,16 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
+
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.mandyregatta.data.routing.WindPoint
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.text.TextStyle
 
 // Definiamo un'identità unica per ogni punto della rotta
 data class Waypoint(
@@ -94,18 +118,43 @@ private fun distanceToSegment(p: LatLng, a: LatLng, b: LatLng): Double {
     }
 }
 
+private fun movePoint(p: LatLng, bearing: Double, distance: Double): LatLng {
+    val R = 6371e3
+    val brng = Math.toRadians(bearing)
+    val lat1 = Math.toRadians(p.latitude)
+    val lon1 = Math.toRadians(p.longitude)
+    val lat2 = Math.asin(Math.sin(lat1) * Math.cos(distance / R) +
+            Math.cos(lat1) * Math.sin(distance / R) * Math.cos(brng))
+    val lon2 = lon1 + Math.atan2(Math.sin(brng) * Math.sin(distance / R) * Math.cos(lat1),
+            Math.cos(distance / R) - Math.sin(lat1) * Math.sin(lat2))
+    return LatLng(Math.toDegrees(lat2), Math.toDegrees(lon2))
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RouteRoutingScreen(boatId: String, onBack: () -> Unit) {
     val context = LocalContext.current
+    val boatViewModel: BoatViewModel = viewModel(factory = BoatViewModelFactory(context.applicationContext as Application))
+    val boats by boatViewModel.boats.collectAsState()
+    val boat = boats.find { it.id == boatId }
+
     val gpsManager = remember { GpsManager(context) }
     val gpsLocation by gpsManager.location.collectAsState()
 
     // --- STATI DELLA SCHERMATA ---
     val routePoints = remember { mutableStateListOf<Waypoint>() }
+    var routingPath by remember { mutableStateOf<List<LatLng>>(emptyList()) }
     var isCreatingRoute by remember { mutableStateOf(false) }
     var showRouteDialog by remember { mutableStateOf(false) }
     var hasCenteredOnGps by remember { mutableStateOf(false) }
+    var isCalculating by remember { mutableStateOf(false) }
+
+    var lastWindPoint by remember { mutableStateOf<WindPoint?>(null) }
+    var windGrid by remember { mutableStateOf<List<WindPoint>>(emptyList()) }
+    var showWeatherInfo by remember { mutableStateOf(false) }
+
+    val weatherService = remember { WeatherService() }
+    val routingEngine = remember { RoutingEngine() }
 
     // Gestione permessi e GPS
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -125,6 +174,8 @@ fun RouteRoutingScreen(boatId: String, onBack: () -> Unit) {
         position = CameraPosition.fromLatLngZoom(defaultCameraTarget, 12f)
     }
 
+    val scope = rememberCoroutineScope()
+
     LaunchedEffect(gpsLocation) {
         gpsLocation?.let {
             if (!hasCenteredOnGps) {
@@ -134,24 +185,42 @@ fun RouteRoutingScreen(boatId: String, onBack: () -> Unit) {
         }
     }
 
-    // --- LOGICA DIALOGO DI SCELTA ---
     if (showRouteDialog) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { showRouteDialog = false },
             title = { Text("Rotta esistente") },
             text = { Text("Hai già una rotta creata. Vuoi iniziarne una nuova da zero o modificare quella attuale?") },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                TextButton(onClick = {
                     isCreatingRoute = true
                     showRouteDialog = false
                 }) { Text("Modifica attuale") }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                TextButton(onClick = {
                     routePoints.clear()
                     isCreatingRoute = true
                     showRouteDialog = false
-                }) { Text("Nuova rotta", color = androidx.compose.ui.graphics.Color.Red) }
+                }) { Text("Nuova rotta", color = Color.Red) }
+            }
+        )
+    }
+
+    if (showWeatherInfo && lastWindPoint != null) {
+        AlertDialog(
+            onDismissRequest = { showWeatherInfo = false },
+            title = { Text("Informazioni Meteo (Area Rotta)") },
+            text = {
+                Column {
+                    Text("Punto centrale: ${String.format(Locale.US, "%.4f", lastWindPoint?.lat)}, ${String.format(Locale.US, "%.4f", lastWindPoint?.lon)}")
+                    Text("Vento: ${lastWindPoint?.speed} kn a ${lastWindPoint?.direction}°")
+                    Text("Dati del: ${lastWindPoint?.time?.replace("T", " ")}")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Nota: Se il vento è < 1kn, il routing segue la linea retta.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showWeatherInfo = false }) { Text("Chiudi") }
             }
         )
     }
@@ -163,6 +232,13 @@ fun RouteRoutingScreen(boatId: String, onBack: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
+                    }
+                },
+                actions = {
+                    if (lastWindPoint != null) {
+                        IconButton(onClick = { showWeatherInfo = true }) {
+                            Icon(imageVector = Icons.Default.Info, contentDescription = "Meteo")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -283,24 +359,114 @@ fun RouteRoutingScreen(boatId: String, onBack: () -> Unit) {
                         width = 8f
                     )
                 }
+
+                if (routingPath.isNotEmpty()) {
+                    Polyline(
+                        points = routingPath,
+                        color = Color.Green,
+                        width = 10f
+                    )
+                }
+
+                // Disegno frecce del vento (stile GRIB professionale)
+                windGrid.forEach { wp ->
+                    // Linea del vento più lunga e visibile (2km)
+                    val windVectorEnd = movePoint(LatLng(wp.lat, wp.lon), wp.direction, 2000.0)
+                    
+                    // Disegniamo la freccia principale (colore blu scuro)
+                    Polyline(
+                        points = listOf(LatLng(wp.lat, wp.lon), windVectorEnd),
+                        color = Color(0xFF0D47A1), // Blu scuro profondo
+                        width = 6f
+                    )
+                    
+                    // Aggiungiamo le alette della freccia (barbe)
+                    val barb1 = movePoint(windVectorEnd, wp.direction + 160, 600.0)
+                    val barb2 = movePoint(windVectorEnd, wp.direction - 160, 600.0)
+                    Polyline(
+                        points = listOf(barb1, windVectorEnd, barb2),
+                        color = Color(0xFF0D47A1),
+                        width = 5f
+                    )
+                    
+                    // Intensità del vento posizionata accanto alla base della freccia
+                    MarkerComposable(
+                        state = MarkerState(position = LatLng(wp.lat, wp.lon)),
+                        anchor = Offset(1.2f, 0.5f) // Spostato lateralmente per non coprire la freccia
+                    ) {
+                        Text(
+                            text = "${wp.speed.toInt()}",
+                            color = Color(0xFF0D47A1),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            style = TextStyle(
+                                background = Color.White.copy(alpha = 0.5f) // Sfondo semitrasparente per leggibilità
+                            )
+                        )
+                    }
+                }
             }
 
-            // PULSANTE AZIONE
-            Button(
-                onClick = {
-                    if (!isCreatingRoute) {
-                        if (routePoints.isNotEmpty()) {
-                            showRouteDialog = true
-                        } else {
-                            isCreatingRoute = true
-                        }
-                    } else {
-                        isCreatingRoute = false
-                    }
-                },
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+            // ... (Pulsanti)
+            Column(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(text = if (isCreatingRoute) "Salva rotta" else "Crea/Modifica rotta")
+                Button(
+                    onClick = {
+                        if (!isCreatingRoute) {
+                            if (routePoints.isNotEmpty()) {
+                                showRouteDialog = true
+                            } else {
+                                isCreatingRoute = true
+                            }
+                        } else {
+                            isCreatingRoute = false
+                        }
+                    }
+                ) {
+                    Text(text = if (isCreatingRoute) "Salva rotta" else "Crea/Modifica rotta")
+                }
+
+                if (!isCreatingRoute && routePoints.size >= 2) {
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Button(
+                        onClick = {
+                            if (boat != null) {
+                                scope.launch {
+                                    isCalculating = true
+                                    
+                                    // PRENDIAMO I BORDI DELLA MAPPA VISIBILE
+                                    val visibleRegion = cameraPositionState.projection?.visibleRegion
+                                    val latMin = visibleRegion?.latLngBounds?.southwest?.latitude ?: routePoints.minOf { it.position.latitude }
+                                    val lonMin = visibleRegion?.latLngBounds?.southwest?.longitude ?: routePoints.minOf { it.position.longitude }
+                                    val latMax = visibleRegion?.latLngBounds?.northeast?.latitude ?: routePoints.maxOf { it.position.latitude }
+                                    val lonMax = visibleRegion?.latLngBounds?.northeast?.longitude ?: routePoints.maxOf { it.position.longitude }
+                                    
+                                    val midLat = (latMin + latMax) / 2
+                                    val midLon = (lonMin + lonMax) / 2
+                                    
+                                    val weather = weatherService.fetchWeather(midLat, midLon)
+                                    val grid = weatherService.fetchWeatherGrid(latMin, lonMin, latMax, lonMax)
+                                    
+                                    if (weather != null && grid.isNotEmpty()) {
+                                        lastWindPoint = weather
+                                        windGrid = grid
+                                        routingPath = routingEngine.calculateOptimalPath(boat, routePoints, grid)
+                                    } else {
+                                        Toast.makeText(context, "Errore meteo o zona non coperta", Toast.LENGTH_SHORT).show()
+                                    }
+                                    isCalculating = false
+                                }
+                            } else {
+                                Toast.makeText(context, "Barca non trovata", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        enabled = !isCalculating
+                    ) {
+                        Text(if (isCalculating) "Calcolo in corso..." else "Avvia routing")
+                    }
+                }
             }
 
             // PULSANTE CANCELLA TUTTO
