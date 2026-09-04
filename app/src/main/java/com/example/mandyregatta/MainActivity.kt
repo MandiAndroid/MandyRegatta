@@ -15,12 +15,9 @@ import androidx.navigation.navArgument
 import com.example.mandyregatta.ui.screens.BoatListScreen
 import com.example.mandyregatta.ui.screens.HomeScreen
 import com.example.mandyregatta.ui.screens.PolarEditScreen
-import com.example.mandyregatta.ui.screens.RaceScreen
 import com.example.mandyregatta.ui.screens.RouteRoutingScreen
-import com.example.mandyregatta.ui.screens.StartLineSetupScreen
 import com.example.mandyregatta.ui.screens.StartingProcedureScreen
 import com.example.mandyregatta.ui.theme.MandyRegattaTheme
-
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,8 +48,21 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        composable("route_routing") {
+                        composable(
+                            route = "route_routing?boatId={boatId}",
+                            arguments = listOf(
+                                navArgument("boatId") {
+                                    defaultValue = ""
+                                }
+                            )
+                        ) { backStackEntry ->
+                            val boatId =
+                                backStackEntry.arguments
+                                    ?.getString("boatId")
+                                    ?: ""
+
                             RouteRoutingScreen(
+                                boatId = boatId,
                                 onBack = {
                                     navController.popBackStack()
                                 }
@@ -66,16 +76,15 @@ class MainActivity : ComponentActivity() {
                                         "polar_edit/$boatId"
                                     )
                                 },
-                                onNavigateToRaceSetup = { boatId ->
-                                    // Play nero
-                                    navController.navigate(
-                                        "race_setup/$boatId"
-                                    )
-                                },
                                 onNavigateToDirectRace = { boatId ->
                                     // Play verde
                                     navController.navigate(
                                         "starting_procedure?boatId=$boatId"
+                                    )
+                                },
+                                onNavigateToRouting = { boatId ->
+                                    navController.navigate(
+                                        "route_routing?boatId=$boatId"
                                     )
                                 }
                             )
@@ -90,50 +99,6 @@ class MainActivity : ComponentActivity() {
                                     ?: ""
 
                             PolarEditScreen(
-                                boatId = boatId,
-                                onBack = {
-                                    navController.popBackStack()
-                                }
-                            )
-                        }
-
-                        // Percorso originale del Play nero.
-                        composable(
-                            route = "race_setup/{boatId}"
-                        ) { backStackEntry ->
-                            val boatId =
-                                backStackEntry.arguments
-                                    ?.getString("boatId")
-                                    ?: ""
-
-                            StartLineSetupScreen(
-                                boatId = boatId,
-                                onBack = {
-                                    navController.popBackStack()
-                                },
-                                onNavigateToRace = {
-                                    navController.navigate(
-                                        "race?boatId=$boatId"
-                                    )
-                                }
-                            )
-                        }
-
-                        // Schermata originale aperta dal Play nero.
-                        composable(
-                            route = "race?boatId={boatId}",
-                            arguments = listOf(
-                                navArgument("boatId") {
-                                    defaultValue = ""
-                                }
-                            )
-                        ) { backStackEntry ->
-                            val boatId =
-                                backStackEntry.arguments
-                                    ?.getString("boatId")
-                                    ?: ""
-
-                            RaceScreen(
                                 boatId = boatId,
                                 onBack = {
                                     navController.popBackStack()

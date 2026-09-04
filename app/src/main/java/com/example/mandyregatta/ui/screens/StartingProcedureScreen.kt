@@ -487,7 +487,7 @@ private fun clampSimulationLocation(
         starboard = starboard
     )
 
-    val clampedDistance = signedDistance.coerceIn(0.0, 100.0)
+    val clampedDistance = signedDistance.coerceIn(-10.0, 100.0)
 
     if (signedDistance == clampedDistance) {
         return location
@@ -818,23 +818,59 @@ fun StartingProcedureScreen(
             )
         )
     }
+
     LaunchedEffect(simulationActive) {
         var elapsedSeconds = 0.0
 
         while (simulationActive) {
             val current = simulationState ?: break
 
+            if (!current.useManualBoatSpeed) {
+                // Vento fisso: dati barca da NMEA reale se presente, altrimenti dal GPS del telefono.
+                val realSpeedKnots = nmeaData.sog
+                    ?: gpsLocation
+                        ?.takeIf { it.hasSpeed() }
+                        ?.speed
+                        ?.toDouble()
+                        ?.times(1.943844)
+                    ?: 0.0
+
+                val realHeading = nmeaData.cog
+                    ?: nmeaData.heading
+                    ?: gpsLocation
+                        ?.takeIf { it.hasBearing() }
+                        ?.bearing
+                        ?.toDouble()
+
+                val realLatitude = nmeaData.latitude ?: gpsLocation?.latitude
+                val realLongitude = nmeaData.longitude ?: gpsLocation?.longitude
+
+                nmeaManager.setSimulatedData(
+                    NmeaData(
+                        tws = current.baseTws,
+                        twd = current.baseTwd,
+                        sog = realSpeedKnots,
+                        cog = realHeading,
+                        heading = realHeading,
+                        latitude = realLatitude,
+                        longitude = realLongitude,
+                        stw = realSpeedKnots
+                    )
+                )
+
+                elapsedSeconds += 1.0
+                kotlinx.coroutines.delay(1000L)
+                continue
+            }
+
             val elapsedWholeSeconds = elapsedSeconds.toInt()
 
-            val targetHeading = if (current.useManualBoatSpeed) {
-                (
-                        current.targetHeading +
-                                sin(elapsedSeconds / 8.0) * 30.0 +
-                                360.0
-                        ) % 360.0
-            } else {
-                current.heading
-            }
+            val targetHeading = (
+                    current.targetHeading +
+                            sin(elapsedSeconds / 8.0) * 30.0 +
+                            360.0
+                    ) % 360.0
+
             val headingDelta =
                 ((targetHeading - current.heading + 540.0) % 360.0) - 180.0
 
@@ -864,13 +900,6 @@ fun StartingProcedureScreen(
             val nextSog = current.sog + (
                     nextTargetSog - current.sog
                     ).coerceIn(-0.25, 0.25)
-
-//            val sogDelta = (
-//                    nextTargetSog - current.sog
-//                    ).coerceIn(
-//                    minimumValue = -0.25,
-//                    maximumValue = 0.25
-//                )
 
             val distanceMeters = nextSog * 0.514444
 
@@ -921,7 +950,7 @@ fun StartingProcedureScreen(
                     nextLocation
                 }
 
-            val nextState = current.copy(
+            simulationState = current.copy(
                 location = constrainedLocation,
                 twd = nextTwd,
                 tws = nextTws,
@@ -932,77 +961,6 @@ fun StartingProcedureScreen(
                 targetSog = nextTargetSog,
                 targetLocation = targetLocation
             )
-
-            if (pinLocation != null && starboardLocation != null) {
-//                val lineBearing = bearingBetween(pinLocation, starboardLocation)
-//                val lineLength = pinLocation.distanceTo(starboardLocation).toDouble()
-
-//                val alongLineDistance = Random.nextDouble(
-//                    0.0,
-//                    lineLength.coerceAtLeast(1.0)
-//                )
-
-//                val lateralDistance = Random.nextDouble(-10.0, 50.0)
-
-//                val alongPoint = destinationLocation(
-//                    source = pinLocation,
-//                    bearingDegrees = lineBearing,
-//                    distanceMeters = alongLineDistance
-//                )
-
-                val targetHeading = targetLocation?.let { target ->
-                    bearingBetween(
-                        current.location,
-                        target
-                    )
-                } ?: current.heading
-
-                val currentDistanceFromLine =
-                    if (pinLocation != null && starboardLocation != null) {
-                        distanceFromLine(
-                            current.location,
-                            pinLocation,
-                            starboardLocation
-                        )
-                    } else {
-                        0.0
-                    }
-
-                val headingDifference =
-                    ((targetHeading - current.heading + 540.0) % 360.0) - 180.0
-
-                val headingStep = if (currentDistanceFromLine >= 45.0) {
-                    // Correzione immediata verso il target quando si raggiunge il bordo.
-                    headingDifference.coerceIn(-25.0, 25.0)
-                } else {
-                    // Movimento normalmente graduale.
-                    headingDifference.coerceIn(-8.0, 8.0)
-                }
-
-                val nextHeading = normalizeHeading(
-                    current.heading + headingStep
-                ).toDouble()
-
-                val nextLocation = destinationLocation(
-                    source = current.location,
-                    bearingDegrees = nextHeading,
-                    distanceMeters = nextSog * 0.514444
-                )
-
-                simulationState = current.copy(
-                    location = nextLocation,
-                    heading = nextHeading,
-                    cog = nextHeading,
-                    targetHeading = targetHeading,
-                    targetLocation = targetLocation
-                )
-            }
-
-            simulationState = nextState
-
-//            val simulatedTwa = (
-//                    nextTwd - nextHeading + 360.0
-//                    ) % 360.0
 
             nmeaManager.setSimulatedData(
                 NmeaData(

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -37,9 +38,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mandyregatta.viewmodel.BoatViewModel
 import com.example.mandyregatta.viewmodel.BoatViewModelFactory
@@ -48,8 +51,8 @@ import com.example.mandyregatta.viewmodel.BoatViewModelFactory
 @Composable
 fun BoatListScreen(
     onNavigateToPolarEdit: (String) -> Unit,
-    onNavigateToRaceSetup: (String) -> Unit,
-    onNavigateToDirectRace: (String) -> Unit
+    onNavigateToDirectRace: (String) -> Unit,
+    onNavigateToRouting: (String) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -157,22 +160,6 @@ fun BoatListScreen(
                                     }
 
                                     /*
-                                     * Play nero: mantiene la navigazione esistente.
-                                     * Lista barche -> Setup Regata -> RaceScreen.
-                                     */
-                                    IconButton(
-                                        onClick = {
-                                            onNavigateToRaceSetup(boat.id)
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.PlayArrow,
-                                            contentDescription = "Regata con setup",
-                                            tint = Color.Black
-                                        )
-                                    }
-
-                                    /*
                                      * Play verde: apre direttamente la nuova pagina
                                      * della procedura di partenza.
                                      */
@@ -186,6 +173,27 @@ fun BoatListScreen(
                                             contentDescription = "Procedura di partenza diretta",
                                             tint = Color(0xFF00C853)
                                         )
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            onNavigateToRouting(boat.id)
+                                        }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Public,
+                                                contentDescription = "Routing regata lunga",
+                                                tint = Color(0xFF2979FF)
+                                            )
+                                            Text(
+                                                text = "⛵",
+                                                fontSize = 10.sp,
+                                                modifier = Modifier.offset(x = 6.dp, y = 6.dp)
+                                            )
+                                        }
                                     }
 
                                     IconButton(
