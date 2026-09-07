@@ -368,39 +368,38 @@ fun RouteRoutingScreen(boatId: String, onBack: () -> Unit) {
                     )
                 }
 
-                // Disegno frecce del vento (stile GRIB professionale)
+                // Disegno frecce del vento (Stile GRIB con freccia a lato del numero)
                 windGrid.forEach { wp ->
-                    // Linea del vento più lunga e visibile (2km)
-                    val windVectorEnd = movePoint(LatLng(wp.lat, wp.lon), wp.direction, 2000.0)
+                    // Vettore del vento più lungo e marcato (3km)
+                    val windVectorEnd = movePoint(LatLng(wp.lat, wp.lon), wp.direction, 3000.0)
                     
-                    // Disegniamo la freccia principale (colore blu scuro)
+                    // Linea principale
                     Polyline(
                         points = listOf(LatLng(wp.lat, wp.lon), windVectorEnd),
-                        color = Color(0xFF0D47A1), // Blu scuro profondo
-                        width = 6f
-                    )
-                    
-                    // Aggiungiamo le alette della freccia (barbe)
-                    val barb1 = movePoint(windVectorEnd, wp.direction + 160, 600.0)
-                    val barb2 = movePoint(windVectorEnd, wp.direction - 160, 600.0)
-                    Polyline(
-                        points = listOf(barb1, windVectorEnd, barb2),
-                        color = Color(0xFF0D47A1),
+                        color = Color(0xFF1A237E).copy(alpha = 0.7f), // Blu Notte
                         width = 5f
                     )
                     
-                    // Intensità del vento posizionata accanto alla base della freccia
+                    // Punta della freccia (Banderuola)
+                    val barb = movePoint(windVectorEnd, wp.direction + 160, 800.0)
+                    Polyline(
+                        points = listOf(barb, windVectorEnd),
+                        color = Color(0xFF1A237E).copy(alpha = 0.7f),
+                        width = 4f
+                    )
+                    
+                    // Numero dell'intensità a FIANCO della freccia
                     MarkerComposable(
                         state = MarkerState(position = LatLng(wp.lat, wp.lon)),
-                        anchor = Offset(1.2f, 0.5f) // Spostato lateralmente per non coprire la freccia
+                        anchor = Offset(-0.2f, 0.5f) // Spostato a sinistra della base
                     ) {
                         Text(
                             text = "${wp.speed.toInt()}",
-                            color = Color(0xFF0D47A1),
-                            fontSize = 12.sp,
+                            color = Color(0xFF1A237E),
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                             style = TextStyle(
-                                background = Color.White.copy(alpha = 0.5f) // Sfondo semitrasparente per leggibilità
+                                background = Color.White.copy(alpha = 0.4f)
                             )
                         )
                     }
@@ -436,12 +435,26 @@ fun RouteRoutingScreen(boatId: String, onBack: () -> Unit) {
                                 scope.launch {
                                     isCalculating = true
                                     
-                                    // PRENDIAMO I BORDI DELLA MAPPA VISIBILE
-                                    val visibleRegion = cameraPositionState.projection?.visibleRegion
-                                    val latMin = visibleRegion?.latLngBounds?.southwest?.latitude ?: routePoints.minOf { it.position.latitude }
-                                    val lonMin = visibleRegion?.latLngBounds?.southwest?.longitude ?: routePoints.minOf { it.position.longitude }
-                                    val latMax = visibleRegion?.latLngBounds?.northeast?.latitude ?: routePoints.maxOf { it.position.latitude }
-                                    val lonMax = visibleRegion?.latLngBounds?.northeast?.longitude ?: routePoints.maxOf { it.position.longitude }
+                                    // PRENDIAMO I BORDI DELLA MAPPA VISIBILE CON FALLBACK SICURO
+                                    val latMin: Double
+                                    val lonMin: Double
+                                    val latMax: Double
+                                    val lonMax: Double
+                                    
+                                    val projection = cameraPositionState.projection
+                                    if (projection != null) {
+                                        val bounds = projection.visibleRegion.latLngBounds
+                                        latMin = bounds.southwest.latitude
+                                        lonMin = bounds.southwest.longitude
+                                        latMax = bounds.northeast.latitude
+                                        lonMax = bounds.northeast.longitude
+                                    } else {
+                                        // Se la mappa non è ancora pronta, usiamo i limiti della rotta + un margine
+                                        latMin = routePoints.minOf { it.position.latitude } - 0.5
+                                        lonMin = routePoints.minOf { it.position.longitude } - 0.5
+                                        latMax = routePoints.maxOf { it.position.latitude } + 0.5
+                                        lonMax = routePoints.maxOf { it.position.longitude } + 0.5
+                                    }
                                     
                                     val midLat = (latMin + latMax) / 2
                                     val midLon = (lonMin + lonMax) / 2
